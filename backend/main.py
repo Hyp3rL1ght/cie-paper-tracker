@@ -1,0 +1,247 @@
+import csv
+import hashlib
+import json
+import os
+import sqlite3
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from . import store, transfer
+from .models import MODELS
+
+
+@asynccontextmanager
+async def lifespan(app):
+    store.initialize()
+    yield
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+
+
+@app.middleware("http")
+async def guards(request: Request, call_next):
+    if request.method not in ("GET", "HEAD"):
+        origin = request.headers.get("origin")
+        if (
+            origin and urlsplit(origin).netloc != request.headers.get("host")
+        ) or request.headers.get("x-tracker") != "local":
+            return JSONResponse({"detail": "Local application requests only"}, 403)
+    response = await call_next(request)
+    response.headers.update(
+        {
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        }
+    )
+    if request.url.path.startswith("/api"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(csv.Error)
+@app.exception_handler(ValueError)
+async def invalid(request, exc):
+    message = str(exc)
+    if hasattr(exc, "errors"):
+        message = " · ".join(
+            f"{'.'.join(map(str, e['loc']))} {e['msg']}".strip() for e in exc.errors()
+        )
+    return JSONResponse({"detail": message}, 422)
+
+
+@app.exception_handler(sqlite3.IntegrityError)
+async def constraint(request, exc):
+    detail = (
+        "This record already exists"
+        if "UNIQUE" in str(exc)
+        else "A linked record is missing or still in use"
+    )
+    return JSONResponse({"detail": detail}, 409)
+
+
+@app.get("/api/state")
+def state():
+    with store.database() as db:
+        return store.snapshot(db)
+
+
+@app.put("/api/records/{kind}/{uid}")
+def write(kind: str, uid: UUID, body: dict):
+    if kind not in MODELS or kind == "attachments" or body.get("id") != str(uid):
+        raise ValueError("Invalid record identity")
+    with store.database() as db:
+        previous = body.pop("_previous", None)
+        row = db.execute(f"select doc from {kind} where id=?", (str(uid),)).fetchone()
+        if previous is not None:
+            previous = MODELS[kind].model_validate(previous).model_dump(mode="json")
+        if (
+            MODELS[kind].model_validate_json(row[0]).model_dump(mode="json")
+            if row
+            else None
+        ) != previous:
+            raise HTTPException(
+                409, "Record changed. Reload the page before editing again."
+            )
+        if row and kind in ("components", "papers", "subjects", "topics"):
+            old = json.loads(row[0])
+            identity = {
+                "components": ["subject", "name", "variant"],
+                "papers": ["component", "year", "session"],
+                "subjects": ["code"],
+                "topics": ["subject"],
+            }[kind]
+            if any(old[key] != body.get(key) for key in identity):
+                linked = any(
+                    db.execute(
+                        f"select 1 from {child} where parent=? limit 1", (str(uid),)
+                    ).fetchone()
+                    for child, (_, parent) in store.LINKS.items()
+                    if parent == kind
+                )
+                if linked or (kind == "topics" and used_topic(db, uid)):
+                    raise ValueError(
+                        "This identity is in use. Create a separate record."
+                    )
+        return store.save(db, kind, body)
+
+
+def used_topic(db, uid):
+    return db.execute(
+        "select 1 from attempts,json_each(doc,'$.rows') r where json_extract(r.value,'$.topic')=? limit 1",
+        (str(uid),),
+    ).fetchone()
+
+
+@app.delete("/api/records/{kind}/{uid}")
+def delete(kind: str, uid: UUID, confirm: bool = False):
+    if kind not in MODELS or not confirm:
+        raise ValueError("Confirm deletion")
+    with store.database() as db:
+        if kind == "topics" and used_topic(db, uid):
+            raise ValueError("This topic has linked questions")
+        removed = (
+            [
+                r[0]
+                for r in db.execute(
+                    "select json_extract(doc,'$.digest') from attachments where id=?",
+                    (str(uid),),
+                )
+            ]
+            if kind == "attachments"
+            else []
+        )
+        db.execute(f"delete from {kind} where id=?", (str(uid),))
+    transfer.release_unused(removed)
+    return {"deleted": True}
+
+
+async def read_limited(request, limit):
+    buf = bytearray()
+    async for chunk in request.stream():
+        if len(buf) + len(chunk) > limit:
+            raise HTTPException(413, "File exceeds size limit")
+        buf.extend(chunk)
+    return bytes(buf)
+
+
+@app.post("/api/pdf/{paper}")
+async def upload(paper: UUID, role: str, name: str, request: Request):
+    raw = await read_limited(request, 20 * 1024 * 1024)
+    if not raw.startswith(b"%PDF-"):
+        raise ValueError("Choose a PDF file")
+    with store.database() as db:
+        if not db.execute("select 1 from papers where id=?", (str(paper),)).fetchone():
+            raise ValueError("Choose an existing paper")
+        digest = hashlib.sha256(raw).hexdigest()
+        item = store.save(
+            db,
+            "attachments",
+            {
+                "id": str(uuid4()),
+                "paper": str(paper),
+                "role": role,
+                "name": Path(name).name,
+                "digest": digest,
+            },
+        )
+
+        transfer.put_blob(raw)
+        return item
+
+
+@app.get("/api/pdf/{uid}")
+def download(uid: UUID):
+    with store.database() as db:
+        row = db.execute(
+            "select doc from attachments where id=?", (str(uid),)
+        ).fetchone()
+        if not row:
+            raise HTTPException(404)
+        a = json.loads(row[0])
+        return Response(
+            (store.ROOT / "attachments" / a["digest"]).read_bytes(),
+            headers={
+                "Content-Disposition": "attachment; filename*=UTF-8''"
+                + quote(a["name"], safe="")
+            },
+            media_type="application/octet-stream",
+        )
+
+
+@app.get("/api/export/{fmt}")
+def export(fmt: str):
+    with store.database() as db:
+        if fmt not in ("csv", "json"):
+            raise HTTPException(404)
+        content = (
+            transfer.export_csv(db) if fmt == "csv" else json.dumps(transfer.backup(db))
+        )
+        return Response(
+            content,
+            headers={
+                "Content-Disposition": f'attachment; filename="cie-tracker.{fmt}"'
+            },
+            media_type="text/csv" if fmt == "csv" else "application/json",
+        )
+
+
+@app.post("/api/import/{fmt}")
+async def ingest(fmt: str, request: Request, apply: bool = False):
+    raw = await read_limited(
+        request, int(os.environ.get("TRACKER_IMPORT_MIB", "256")) * 1024 * 1024
+    )
+    removed = []
+    with store.database() as db:
+        if fmt == "thresholds":
+            stats = transfer.import_thresholds(db, raw.decode("utf-8-sig"))
+        elif fmt == "csv":
+            stats = transfer.import_csv(db, raw.decode("utf-8-sig"))
+        elif fmt == "json":
+            if apply:
+                removed = [
+                    r[0]
+                    for r in db.execute(
+                        "select json_extract(doc,'$.digest') from attachments"
+                    )
+                ]
+            stats = transfer.restore(db, json.loads(raw), apply)
+        else:
+            raise HTTPException(404)
+        if not apply:
+            db.rollback()
+    transfer.release_unused(removed)
+    return stats
+
+
+if Path("dist").is_dir():
+    app.mount("/", StaticFiles(directory="dist", html=True), name="web")

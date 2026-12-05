@@ -1,0 +1,555 @@
+import { useState, type FormEvent } from "react";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  ChevronRight,
+  BookOpen,
+  Layers,
+  Tags,
+  CalendarDays,
+  GraduationCap,
+  Archive,
+  Download,
+} from "lucide-react";
+import {
+  type DB,
+  type Table,
+  type Entity,
+  type Save,
+  type Remove,
+  api,
+  info,
+  id,
+  localDay,
+} from "./data";
+import { Modal, Field, Empty } from "./ui";
+type CatalogTable =
+  "subjects" | "components" | "topics" | "exams" | "thresholds" | "papers";
+const singular = {
+  subjects: "subject",
+  components: "component",
+  topics: "topic",
+  exams: "exam date",
+  thresholds: "threshold set",
+  papers: "paper",
+};
+export function describe(d: DB, k: Table, r: Entity): string {
+  switch (k) {
+    case "papers":
+      return info(d, r as DB["papers"][number]).title;
+    case "thresholds": {
+      const t = r as DB["thresholds"][number];
+      return (
+        info(
+          d,
+          d.papers.find((p) => p.id === t.paper)!,
+        ).title +
+        " · " +
+        (t.verified ? "Verified" : "Unverified")
+      );
+    }
+    case "components": {
+      const c = r as DB["components"][number];
+      return (
+        d.subjects.find((s) => s.id === c.subject)?.name +
+        " · " +
+        c.name +
+        c.variant +
+        " · " +
+        c.stage
+      );
+    }
+    case "subjects":
+      return "code" in r ? r.code + " · " + r.name : "";
+    case "topics": {
+      const t = r as DB["topics"][number];
+      return (
+        t.name +
+        " · " +
+        d.subjects.find((s) => s.id === t.subject)?.code +
+        " · " +
+        t.version
+      );
+    }
+    case "exams": {
+      const e = r as DB["exams"][number];
+      return e.name + " · " + e.day;
+    }
+    default:
+      return "";
+  }
+}
+export function Editor({
+  d,
+  k,
+  item,
+  save,
+  close,
+  done,
+}: {
+  d: DB;
+  k: CatalogTable;
+  item?: Entity;
+  save: Save;
+  close: () => void;
+  done?: (uid: string) => void;
+}) {
+  const prev = Object.fromEntries(Object.entries(item || {})),
+    [sub, S] = useState(String(prev.subject || d.subjects[0]?.id || "")),
+    [newComp, N] = useState(!d.components.length),
+    [err, E] = useState(""),
+    [busy, B] = useState(false);
+  function input(label: string, name: string, def = "", type = "text") {
+    return (
+      <Field label={label}>
+        <input
+          name={name}
+          type={type}
+          defaultValue={prev[name] ?? def}
+          required
+          maxLength={120}
+          min={name === "year" ? 1950 : undefined}
+          max={name === "year" ? 2200 : undefined}
+        />
+      </Field>
+    );
+  }
+  function select(label: string, name: string, items: [string, string][]) {
+    return (
+      <Field label={label}>
+        <select name={name} defaultValue={prev[name]} required>
+          {items.map(([id, label]) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Field>
+    );
+  }
+  const componentFields = (
+    <>
+      <Field label="Subject">
+        <select required value={sub} onChange={(e) => S(e.target.value)}>
+          {d.subjects.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name} · {s.code}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="two">
+        {input("Component number", "name")}
+        {input("Variant", "variant")}
+      </div>
+      {select("Stage", "stage", [
+        ["AS", "AS"],
+        ["A2", "A2"],
+      ])}
+    </>
+  );
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (busy) return;
+    B(true);
+    E("");
+    const f = Object.fromEntries(new FormData(e.currentTarget)) as Record<
+        string,
+        string
+      >,
+      uid = item?.id || id();
+    try {
+      let data: Entity;
+      switch (k) {
+        case "subjects":
+          data = { id: uid, name: f.name, code: f.code };
+          break;
+        case "topics":
+          data = {
+            id: uid,
+            name: f.name,
+            subject: f.subject,
+            version: f.version,
+          };
+          break;
+        case "exams":
+          data = { id: uid, name: f.name, subject: f.subject, day: f.day };
+          break;
+        case "components":
+          data = {
+            id: uid,
+            name: f.name,
+            variant: f.variant,
+            subject: sub,
+            stage: f.stage,
+          };
+          break;
+        case "papers": {
+          let component = f.component;
+          if (newComp) {
+            const match = d.components.find(
+              (c) =>
+                c.subject === sub &&
+                c.name === f.name.trim() &&
+                c.variant === f.variant.trim(),
+            );
+            if (match && match.stage !== f.stage)
+              throw Error("This variant already exists with a different stage");
+            component = match?.id || id();
+            if (!match)
+              await save("components", {
+                id: component,
+                name: f.name,
+                variant: f.variant,
+                subject: sub,
+                stage: f.stage,
+              });
+          }
+          data = {
+            id: uid,
+            component,
+            year: Number(f.year),
+            session: f.session,
+          };
+          break;
+        }
+        case "thresholds":
+          data = {
+            id: uid,
+            paper: f.paper,
+            source: f.source,
+            provenance: f.provenance,
+            verified: !!f.verified,
+            bounds: Object.fromEntries(
+              [..."ABCDE"]
+                .filter((g) => f[g] !== "")
+                .map((g) => [g, Number(f[g])]),
+            ),
+          };
+          break;
+      }
+      await save(k, data, item || null);
+      close();
+      done?.(uid);
+    } catch (err) {
+      E(String((err as Error).message));
+    } finally {
+      B(false);
+    }
+  }
+  return (
+    <Modal title={(item ? "Edit " : "Add ") + singular[k]} close={close}>
+      <form onSubmit={submit} className="form">
+        {k === "subjects" && (
+          <>
+            {input("Subject name", "name")}
+            {input("Syllabus code", "code")}
+          </>
+        )}
+        {k === "components" && componentFields}
+        {(k === "topics" || k === "exams") && (
+          <>
+            {select(
+              "Subject",
+              "subject",
+              d.subjects.map((s) => [s.id, s.name]),
+            )}
+            {input(k === "topics" ? "Topic name" : "Exam name", "name")}
+            {k === "topics"
+              ? input("Syllabus version", "version")
+              : input("Exam date", "day", localDay(), "date")}
+          </>
+        )}
+        {k === "papers" && (
+          <>
+            {d.components.length > 0 && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={newComp}
+                  onChange={(e) => N(e.target.checked)}
+                />{" "}
+                Configure a new component / variant
+              </label>
+            )}
+            {newComp
+              ? componentFields
+              : select(
+                  "Subject and component",
+                  "component",
+                  d.components.map((c) => [c.id, describe(d, "components", c)]),
+                )}
+            <div className="two">
+              {input(
+                "Exam year",
+                "year",
+                String(new Date().getFullYear()),
+                "number",
+              )}
+              {select("Session", "session", [
+                ["Feb/Mar", "Feb/Mar"],
+                ["May/Jun", "May/Jun"],
+                ["Oct/Nov", "Oct/Nov"],
+              ])}
+            </div>
+          </>
+        )}
+        {k === "thresholds" && (
+          <>
+            {select(
+              "Exact paper and variant",
+              "paper",
+              d.papers.map((p) => [p.id, info(d, p).title]),
+            )}
+            {input("Official source URL or document reference", "source")}
+            {input("Provenance (edition, page or table)", "provenance")}
+            <p className="sub">
+              Enter raw mark boundaries. Leave unavailable grades blank.
+            </p>
+            <div className="boundary">
+              {[..."ABCDE"].map((g) => (
+                <Field key={g} label={g}>
+                  <input
+                    name={g}
+                    type="number"
+                    min="0"
+                    step="any"
+                    defaultValue={prev.bounds?.[g] ?? ""}
+                  />
+                </Field>
+              ))}
+            </div>
+            <label>
+              <input
+                name="verified"
+                type="checkbox"
+                defaultChecked={prev.verified}
+              />{" "}
+              I verified these boundaries against the source.
+            </label>
+          </>
+        )}
+        {err && <p role="alert">{err}</p>}
+        <button className="primary" disabled={busy}>
+          {busy ? "Saving…" : "Save " + singular[k]}
+        </button>
+      </form>
+    </Modal>
+  );
+}
+function Transfer({ reload }: { reload: () => Promise<void> }) {
+  const [fmt, F] = useState("csv"),
+    [file, S] = useState<File | null>(null),
+    [preview, P] = useState(""),
+    [error, E] = useState(""),
+    [busy, B] = useState(false);
+  async function load(apply: boolean) {
+    if (!file || busy) return;
+    if (
+      apply &&
+      !confirm(
+        fmt !== "json"
+          ? "Import these records?"
+          : "Replace all tracker data with this backup? A pre-restore backup will be saved.",
+      )
+    )
+      return;
+    B(true);
+    try {
+      const stats = await api("import/" + fmt + "?apply=" + apply, {
+        method: "POST",
+        body: file,
+      });
+      if (apply) {
+        await reload();
+        P("");
+        E("Import complete.");
+      } else {
+        P(
+          Object.entries(stats)
+            .map(([k, v]) => k + ": " + v)
+            .join(" · "),
+        );
+        E("");
+      }
+    } catch (e) {
+      E((e as Error).message);
+      P("");
+    } finally {
+      B(false);
+    }
+  }
+  return (
+    <div className="form">
+      <div className="actions">
+        <a className="button" href="/api/export/csv">
+          <Download />
+          Export CSV
+        </a>
+        <a className="button" href="/api/export/json">
+          <Archive />
+          Full backup
+        </a>
+      </div>
+      <p className="sub">
+        CSV transfers structured records and thresholds. Full backups also
+        include PDF attachments. Restore replaces the current workspace.
+      </p>
+      <fieldset disabled={busy}>
+        <Field label="Import format">
+          <select
+            value={fmt}
+            onChange={(e) => {
+              F(e.target.value);
+              S(null);
+              P("");
+              E("");
+            }}
+          >
+            <option value="csv">Record CSV · merge</option>
+            <option value="thresholds">
+              Threshold CSV · exact paper match
+            </option>
+            <option value="json">Full backup · restore</option>
+          </select>
+        </Field>
+        {fmt === "thresholds" && (
+          <p className="sub">
+            Required CSV header (leave unavailable grades blank)
+            <br />
+            <code>
+              syllabus,year,session,component,variant,source,provenance,verified,A,B,C,D,E
+            </code>
+          </p>
+        )}
+        <input
+          key={fmt}
+          aria-label="Import file"
+          type="file"
+          accept={fmt === "json" ? ".json" : ".csv"}
+          onChange={(e) => {
+            S(e.target.files?.[0] || null);
+            P("");
+            E("");
+          }}
+        />
+      </fieldset>
+      <div className="actions">
+        <button disabled={!file || busy} onClick={() => void load(false)}>
+          Preview import
+        </button>
+        {preview && (
+          <button
+            className="primary"
+            disabled={busy}
+            onClick={() => void load(true)}
+          >
+            Confirm {fmt !== "json" ? "import" : "restore"}
+          </button>
+        )}
+      </div>
+      <output>{busy ? "Checking file…" : error || preview}</output>
+    </div>
+  );
+}
+export function Settings({
+  d,
+  save,
+  remove,
+  reload,
+}: {
+  d: DB;
+  save: Save;
+  remove: Remove;
+  reload: () => Promise<void>;
+}) {
+  const [section, S] = useState(""),
+    [editor, E] = useState<{ k: CatalogTable; item?: Entity } | null>(null);
+  const groups = [
+    ["subjects", "Subjects", "Syllabus codes and subject names", BookOpen],
+    [
+      "components",
+      "Components & variants",
+      "Paper components and AS / A2 stage",
+      Layers,
+    ],
+    ["topics", "Syllabus topics", "Topic lists by syllabus version", Tags],
+    [
+      "thresholds",
+      "Grade thresholds",
+      "Verified boundaries for individual papers",
+      GraduationCap,
+    ],
+    ["exams", "Exam countdowns", "Upcoming exam dates", CalendarDays],
+    [
+      "transfer",
+      "Backup & data transfer",
+      "Export, import and restore your workspace",
+      Archive,
+    ],
+  ] as const;
+  return (
+    <div className="settings">
+      {groups.map(([k, title, desc, Icon]) => (
+        <section className="panel" key={k}>
+          <button
+            className="settingRow"
+            aria-expanded={section === k}
+            onClick={() => S(section === k ? "" : k)}
+          >
+            <Icon />
+            <span>
+              <b>{title}</b>
+              <small>{desc}</small>
+            </span>
+            <ChevronRight />
+          </button>
+          {section === k && (
+            <div className="expanded">
+              {k === "transfer" ? (
+                <Transfer reload={reload} />
+              ) : (
+                <>
+                  {d[k].map((r) => (
+                    <div className="listRow" key={r.id}>
+                      <span>{describe(d, k, r)}</span>
+                      <div className="actions">
+                        <button
+                          aria-label={"Edit " + describe(d, k, r)}
+                          onClick={() => E({ k, item: r })}
+                        >
+                          <Pencil size={15} />
+                        </button>
+                        <button
+                          aria-label={"Delete " + describe(d, k, r)}
+                          onClick={() => void remove(k, r).catch(() => {})}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {!d[k].length && (
+                    <Empty title={"No " + title.toLowerCase() + " yet"} />
+                  )}
+                  <button
+                    disabled={k === "thresholds" && !d.papers.length}
+                    onClick={() => E({ k })}
+                  >
+                    <Plus />
+                    Add {singular[k]}
+                  </button>
+                  {k === "thresholds" && !d.papers.length && (
+                    <p className="sub">Add a paper to enter its thresholds.</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      ))}
+      {editor && <Editor d={d} {...editor} save={save} close={() => E(null)} />}
+    </div>
+  );
+}
