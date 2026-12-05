@@ -1,0 +1,35 @@
+# Frontend
+node_modules/
+dist/
+.vite/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Personal data
+data/
+backups/
+uploads/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite*
+
+# Logs and temporary files
+*.log
+tmp/
+.cache/
+
+# Editor files
+.vscode/
+.idea/
