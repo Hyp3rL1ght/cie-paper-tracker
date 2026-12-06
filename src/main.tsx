@@ -2,8 +2,6 @@ import { ThresholdProvider } from "./ThresholdLookup";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  BookOpen,
-  Moon,
   LayoutDashboard,
   Files,
   PencilLine,
@@ -189,13 +187,7 @@ function App() {
       )}
       <aside className={open ? "open" : ""}>
         <div className="brand">
-          <span className="brandIcon">
-            <BookOpen size={25} />
-            <Moon className="moon" size={14} />
-          </span>
-          <div>
-            CIE Tracker<small>Past paper journal</small>
-          </div>
+          CIE Tracker<small>Past paper journal</small>
         </div>
         <nav aria-label="Workspace">
           {nav.map(([n, I]) => (
@@ -246,9 +238,9 @@ function App() {
           </span>
         </header>
         <div className="content">
-          <div className="hero">
-            <Sky />
-            <div className="heroText">
+          <div className={page === "Dashboard" ? "hero" : "pageHeading"}>
+            {page === "Dashboard" && <Sky />}
+            <div className={page === "Dashboard" ? "heroText" : undefined}>
               <h1>{page}</h1>
               <p>{descriptions[page]}</p>
             </div>

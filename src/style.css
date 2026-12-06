@@ -138,10 +138,8 @@ aside {
   flex-direction: column;
 }
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 32px 22px 35px;
+  min-height: 110px;
+  padding: 32px 14px 24px;
   font-size: 23px;
   letter-spacing: -0.055em;
   font-weight: 650;
@@ -152,24 +150,6 @@ aside {
   letter-spacing: 0.035em;
   font-weight: 400;
   color: #acafc1;
-}
-.brandIcon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 41px;
-  height: 43px;
-  border: 1px solid #555668;
-  border-radius: 12px;
-  background: linear-gradient(140deg, #393849, #252d38);
-  color: #b3c7dd;
-}
-.brandIcon .moon {
-  position: absolute;
-  top: -6px;
-  right: -4px;
-  color: #e5cba3;
-  fill: #e5cba3;
 }
 nav {
   margin: 0 14px;
@@ -275,6 +255,13 @@ header {
   max-width: 1500px;
   margin: auto;
   padding: 24px clamp(20px, 3.2vw, 55px) 44px;
+}
+.pageHeading {
+  margin-bottom: 16px;
+}
+.pageHeading p {
+  margin-top: 4px;
+  color: #bdc0cf;
 }
 .hero {
   background: linear-gradient(100deg, #232638, #1b1e2d 62%);
@@ -766,7 +753,6 @@ select {
     width: 180px;
   }
   .brand {
-    padding-left: 15px;
     font-size: 21px;
   }
   main {
