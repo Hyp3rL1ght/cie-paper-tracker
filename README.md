@@ -48,14 +48,22 @@ The native server stores records in `data/tracker.sqlite3` and attachments in `d
 3. Optionally create versioned topics in **Settings → Syllabus topics** and select one per question. Add mistake categories and notes while marking. The journal in Analytics lets you resolve mistakes.
 4. Wait for **Draft saved** or use **Save draft**. Resume from **Mark paper**. Mode changes preserve entered values. Only the selected mode contributes to calculations.
 5. Choose **Complete attempt** to include the result in analytics. The completion date defaults to the current local date and can be set manually. Open the paper to edit an attempt, add a retake or attach a local PDF. Each attachment has a 20 MiB limit.
-6. Use **Settings → Grade thresholds** to enter verified raw boundaries for the exact paper. You can add thresholds after marking. Scores and grades recalculate from the saved records.
+6. Use **Fetch Cambridge thresholds** in the paper detail or marking form to look up the exact component. You can also enter boundaries manually in the paper detail or **Settings → Grade thresholds**. Adding verified boundaries updates grades for existing attempts.
 
 Topical practice uses a source paper and its component for context. Choose **Topical practice** in the marking form, then select that attempt type in Analytics or Topics to review it separately.
+
+## Cambridge threshold retrieval
+
+Use **Fetch Cambridge thresholds** for an individual paper. To look up missing thresholds automatically when opening a full-paper attempt, enable the checkbox in **Settings → Grade thresholds**. Automatic lookup starts off, and the preference is stored in the current browser. Marking, saves and completion work independently of the lookup.
+
+The server matches Cambridge’s official [AS & A Level grade threshold index](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-advanced/cambridge-international-as-and-a-levels/grade-threshold-tables/) by syllabus and exam series, then checks the PDF’s identity and exact component row. It stores the source, page, A–E boundaries and raw maximum in SQLite, and includes them in backups and record CSV exports. A saved verified set works offline and updates the marking form, previously recorded results and grade statistics. An existing threshold set is preserved. Review an unverified set from Settings before using it.
+
+When a document or component row is unavailable, ambiguous or unreadable, the app shows the lookup result and links to the official source when available. In the paper detail, choose **Review and enter boundaries** to fill in and confirm the raw values from the PDF. Manual entry and threshold CSV import remain available. Automatic parsing supports text-based PDFs with a recognisable component table. A native installation needs `pdftotext` from Poppler for PDF parsing. Docker installs it during build. The tracker leaves the grade as N/A while waiting for verified boundaries.
 
 ## Calculation conventions
 
 - Dashboard counts completed full-paper attempts, including retakes. Its average score is the arithmetic mean of individual, unrounded percentages. Display rounds to one decimal place.
-- Grades use the highest available A–E boundary met by raw earned marks. Below all supplied boundaries the grade is U. The threshold set belongs to a single syllabus, year, session and component/variant. Missing or unverified sets and topical practice yield N/A.
+- Grades use the highest available A–E boundary met by raw earned marks. Below all supplied boundaries the grade is U. The threshold set belongs to a single syllabus, year, session and component/variant. Missing or unverified sets and topical practice yield N/A. If the threshold set includes an official raw maximum, the recorded maximum must match it for a grade.
 - Average component grade maps U, E, D, C, B, A to 0 through 5, averages known grades and rounds to the nearest integer with halves rounded up. This is a descriptive summary. Qualification grades, A* and qualification weighting are outside the tracker’s scope.
 - Trends use local completion dates. The analytics rolling mean uses up to five consecutive filtered attempts, ordered by date and insertion order within the same day. The activity grid ends today and covers the last 112 days. Each cell has a date and count on hover.
 - Topic accuracy divides total tagged earned marks by total tagged possible marks. Coverage divides tagged possible marks by all possible marks in the selection. Revision priorities rank marks lost first, then lower accuracy. Question counts and history show the sample behind each result.
@@ -84,13 +92,13 @@ Imports default to 256 MiB. A larger full backup can be restored with the native
 syllabus,year,session,component,variant,source,provenance,verified,A,B,C,D,E
 ```
 
-Identical sets are skipped. Edit existing thresholds in Settings to resolve a conflict. Verification is manual and the application makes no requests to Cambridge.
+Identical sets are skipped. Edit existing thresholds in Settings to resolve a conflict. For threshold CSV, verification is set by the person preparing the import.
 
 ## Storage and maintenance
 
 FastAPI serves the Vite production bundle and validates mutations with Pydantic. SQLite stores typed record documents with generated foreign keys, uniqueness constraints and transactional writes. Edits check the previously loaded record to catch stale tabs. A schema version in `PRAGMA user_version` controls migrations. PDF filenames on disk are content hashes. User filenames are download labels.
 
-Deletion requires confirmation. Remove dependent attempts, attachments and thresholds before deleting a paper. Referenced subjects, components and topics are protected. A deleted attachment releases its content file when the last reference is removed. Backups retain their own copy.
+Paper deletion shows the counts of completed attempts, drafts, question rows, mistakes, PDF attachments and threshold sets. Confirm to remove these records and the paper in one SQLite transaction. If the paper or any affected record changes while the dialog is open, refresh the counts before confirming again. Shared subjects, components and topics are preserved. Physical PDF cleanup runs after the database commit and removes a file only after its last reference is gone. Backups retain their own copy.
 
 The application is designed for a trusted, single-user machine. It has no account system or LAN mode. Keep the documented loopback binding. The API checks hosts and mutation origins and serves PDFs as downloads.
 
@@ -107,4 +115,4 @@ npm run build
 .venv/bin/ruff check backend tests
 ```
 
-Tests use temporary directories. They cover marking validation, exact grade boundaries, variant and verification mismatches, drafts, partial tracking, retakes, ordinal averages, topic aggregation, dependency protection, stale updates, CSV preview and conflict rollback, full backup/restore with PDFs and persistence across processes. The build includes the TypeScript check.
+Tests use temporary directories. They cover marking validation, exact grade boundaries, variant and verification mismatches, drafts, partial tracking, retakes, ordinal averages, topic aggregation, dependency protection, cascading deletion, cancellation, rollback, shared PDFs, official link and component matching, unavailable PDFs, offline cache reuse, stale updates, CSV preview and conflict rollback, full backup/restore with PDFs and persistence across processes. The build includes the TypeScript check.

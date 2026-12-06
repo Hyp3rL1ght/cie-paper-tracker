@@ -1,3 +1,4 @@
+import { ThresholdLookup } from "./ThresholdLookup";
 import { useEffect, useRef, useState } from "react";
 import { Check, Plus, Trash2, Save as Disk, PencilLine } from "lucide-react";
 import {
@@ -417,6 +418,16 @@ function MarkForm({
           </div>
         </div>
       </section>
+      {a.kind === "Full paper" && (
+        <section className="panel">
+          <ThresholdLookup
+            paper={a.paper}
+            threshold={d.thresholds.find((t) => t.paper === a.paper)}
+            markedMaximum={r.maximum}
+            automatic
+          />
+        </section>
+      )}
       <section className="panel split">
         <div>
           <h2>

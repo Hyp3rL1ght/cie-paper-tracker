@@ -1,3 +1,4 @@
+import { AutomaticThresholdSetting } from "./ThresholdLookup";
 import { useState, type FormEvent } from "react";
 import {
   Plus,
@@ -87,6 +88,7 @@ export function Editor({
   save,
   close,
   done,
+  defaults,
 }: {
   d: DB;
   k: CatalogTable;
@@ -94,8 +96,11 @@ export function Editor({
   save: Save;
   close: () => void;
   done?: (uid: string) => void;
+  defaults?: { paper: string; source?: string };
 }) {
-  const prev = Object.fromEntries(Object.entries(item || {})),
+  const prev: Record<string, unknown> = Object.fromEntries(
+      Object.entries(item || defaults || {}),
+    ),
     [sub, S] = useState(String(prev.subject || d.subjects[0]?.id || "")),
     [newComp, N] = useState(!d.components.length),
     [err, E] = useState(""),
@@ -106,9 +111,9 @@ export function Editor({
         <input
           name={name}
           type={type}
-          defaultValue={prev[name] ?? def}
+          defaultValue={String(prev[name] ?? def)}
           required
-          maxLength={120}
+          maxLength={name === "source" ? 2048 : 120}
           min={name === "year" ? 1950 : undefined}
           max={name === "year" ? 2200 : undefined}
         />
@@ -118,7 +123,11 @@ export function Editor({
   function select(label: string, name: string, items: [string, string][]) {
     return (
       <Field label={label}>
-        <select name={name} defaultValue={prev[name]} required>
+        <select
+          name={name}
+          defaultValue={prev[name] == null ? undefined : String(prev[name])}
+          required
+        >
           {items.map(([id, label]) => (
             <option key={id} value={id}>
               {label}
@@ -221,6 +230,7 @@ export function Editor({
             source: f.source,
             provenance: f.provenance,
             verified: !!f.verified,
+            maximum: f.maximum ? Number(f.maximum) : null,
             bounds: Object.fromEntries(
               [..."ABCDE"]
                 .filter((g) => f[g] !== "")
@@ -307,6 +317,16 @@ export function Editor({
             <p className="sub">
               Enter raw mark boundaries. Leave unavailable grades blank.
             </p>
+            <Field label="Official raw maximum (optional)">
+              <input
+                name="maximum"
+                type="number"
+                min="1"
+                max="100000"
+                step="any"
+                defaultValue={String(prev.maximum ?? "")}
+              />
+            </Field>
             <div className="boundary">
               {[..."ABCDE"].map((g) => (
                 <Field key={g} label={g}>
@@ -315,7 +335,10 @@ export function Editor({
                     type="number"
                     min="0"
                     step="any"
-                    defaultValue={prev.bounds?.[g] ?? ""}
+                    defaultValue={
+                      (item && "bounds" in item ? item.bounds[g] : undefined) ??
+                      ""
+                    }
                   />
                 </Field>
               ))}
@@ -324,7 +347,7 @@ export function Editor({
               <input
                 name="verified"
                 type="checkbox"
-                defaultChecked={prev.verified}
+                defaultChecked={prev.verified === true}
               />{" "}
               I verified these boundaries against the source.
             </label>
@@ -511,6 +534,7 @@ export function Settings({
                 <Transfer reload={reload} />
               ) : (
                 <>
+                  {k === "thresholds" && <AutomaticThresholdSetting />}
                   {d[k].map((r) => (
                     <div className="listRow" key={r.id}>
                       <span>{describe(d, k, r)}</span>

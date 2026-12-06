@@ -3,6 +3,7 @@ import csv
 import hashlib
 import io
 import json
+import logging
 from uuid import UUID, uuid4
 
 from . import store
@@ -46,7 +47,8 @@ def import_csv(db, content):
                 f"select doc from {k} where id=?", (str(UUID(r["id"])),)
             ).fetchone()
             if old:
-                if json.loads(old[0]) != r:
+                model = MODELS[k]
+                if model.model_validate_json(old[0]) != model.model_validate(r):
                     raise ValueError(f"Conflicting {k} record {r['id']}")
                 skipped += 1
             else:
@@ -77,7 +79,12 @@ def release_unused(digests):
                 "select 1 from attachments where json_extract(doc,'$.digest')=? limit 1",
                 (digest,),
             ).fetchone():
-                (store.ROOT / "attachments" / digest).unlink(missing_ok=True)
+                try:
+                    (store.ROOT / "attachments" / digest).unlink(missing_ok=True)
+                except OSError:
+                    logging.getLogger(__name__).exception(
+                        "Could not remove an unreferenced PDF"
+                    )
 
 
 def backup(db):
@@ -191,8 +198,11 @@ def import_thresholds(db, content):
             "provenance": row["provenance"],
             "verified": row["verified"].lower() == "true",
             "bounds": {g: float(row[g]) for g in "ABCDE" if row[g]},
+            "maximum": None,
         }
-        if old and record != old:
+        if old and MODELS["thresholds"].model_validate(record) != MODELS[
+            "thresholds"
+        ].model_validate(old):
             raise ValueError(
                 f"Conflicting boundaries on row {line}. Edit the existing threshold set."
             )

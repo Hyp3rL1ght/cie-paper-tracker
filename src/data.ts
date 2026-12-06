@@ -26,6 +26,7 @@ export type Threshold = {
   provenance: string;
   verified: boolean;
   bounds: Record<string, number>;
+  maximum?: number | null;
 };
 export type Row = {
   label: string;
@@ -138,7 +139,10 @@ export function result(a: Attempt, d: DB) {
       : null;
   const t = d.thresholds.find((t) => t.paper === a.paper && t.verified);
   const grade =
-    pct !== null && a.kind === "Full paper" && t
+    pct !== null &&
+    a.kind === "Full paper" &&
+    t &&
+    (t.maximum == null || t.maximum === maximum)
       ? ([..."ABCDE"].find(
           (g) => t.bounds[g] !== undefined && earned! >= t.bounds[g],
         ) ?? "U")

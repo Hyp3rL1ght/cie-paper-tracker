@@ -50,16 +50,21 @@ class Paper(Record):
 
 class Threshold(Record):
     paper: UUID
-    source: Text
+    source: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)
+    ]
     provenance: Text
     verified: bool
     bounds: dict[Grade, Mark]
+    maximum: Annotated[float, Field(gt=0, le=100000, allow_inf_nan=False)] | None = None
 
     @model_validator(mode="after")
     def ordered(self):
         values = [self.bounds[g] for g in "ABCDE" if g in self.bounds]
         if not values or values != sorted(values, reverse=True):
             raise ValueError("Enter descending boundaries for available grades")
+        if self.maximum is not None and max(values) > self.maximum:
+            raise ValueError("Grade boundaries cannot exceed the raw maximum")
         return self
 
 

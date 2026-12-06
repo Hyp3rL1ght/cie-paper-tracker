@@ -86,3 +86,15 @@ test("blank detailed marks stay unknown until scored", () => {
     null,
   );
 });
+
+test("saved official thresholds recalculate existing attempts and require the official raw maximum", () => {
+  const withoutThresholds = { ...d, thresholds: [] };
+  assert.equal(summary([a], withoutThresholds).grade, "N/A");
+  const withThresholds = {
+    ...d,
+    thresholds: [{ ...d.thresholds[0], maximum: 10 }],
+  };
+  assert.equal(summary([a], withThresholds).grade, "A");
+  assert.equal(result({ ...a, maximum: 11 }, withThresholds).grade, null);
+  assert.equal(summary([], withThresholds).count, 0);
+});

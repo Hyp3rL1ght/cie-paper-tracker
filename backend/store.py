@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sqlite3
@@ -98,4 +99,35 @@ def snapshot(db):
     return {
         k: [json.loads(r[0]) for r in db.execute(f"select doc from {k} order by rowid")]
         for k in MODELS
+    }
+
+
+PAPER_DEPENDENTS = ("attempts", "thresholds", "attachments")
+
+
+def paper_deletion(db, paper):
+    row = db.execute("select doc from papers where id=?", (paper,)).fetchone()
+    if not row:
+        return None
+    dependents = {
+        table: [
+            raw
+            for (raw,) in db.execute(
+                f"select doc from {table} where parent=? order by id", (paper,)
+            )
+        ]
+        for table in PAPER_DEPENDENTS
+    }
+    attempts = [json.loads(raw) for raw in dependents["attempts"]]
+    rows = [question for attempt in attempts for question in attempt["rows"]]
+    return {
+        "revision": hashlib.sha256(
+            json.dumps([row[0], dependents]).encode()
+        ).hexdigest(),
+        "completed": sum(a["status"] == "Completed" for a in attempts),
+        "drafts": sum(a["status"] == "Draft" for a in attempts),
+        "questions": len(rows),
+        "mistakes": sum(bool(r["note"] or r["category"]) for r in rows),
+        "thresholds": len(dependents["thresholds"]),
+        "attachments": len(dependents["attachments"]),
     }

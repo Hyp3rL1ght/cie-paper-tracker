@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from backend import main, store, transfer
+from backend import cambridge, main, store, transfer
 
 
 def uid():
@@ -111,7 +111,7 @@ class WorkspaceTest(unittest.TestCase):
         with self.assertRaises(HTTPException):
             main.write("papers", UUID(self.paper["id"]), self.paper.copy())
         self.attempt()
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(ValueError):
             main.delete("papers", UUID(self.paper["id"]), True)
         with self.assertRaises(ValueError):
             main.write(
@@ -194,3 +194,154 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(
             len(json.loads(previous[0].read_text())["tables"]["attempts"]), 1
         )
+
+    def attachment(self, paper, content):
+        digest = transfer.put_blob(content)
+        with store.database() as db:
+            return store.save(
+                db,
+                "attachments",
+                {
+                    "id": uid(),
+                    "paper": paper,
+                    "digest": digest,
+                    "name": "test.pdf",
+                    "role": "Completed work",
+                },
+            )
+
+    def test_paper_preview_cancel_stale_counts_and_cascade(self):
+        paper = UUID(self.paper["id"])
+        other = self.add(
+            "papers", component=self.component["id"], year=2025, session="Oct/Nov"
+        )
+        self.attempt(
+            status="Completed",
+            mode="Detailed",
+            rows=[
+                {
+                    "label": "1",
+                    "earned": 3,
+                    "maximum": 4,
+                    "topic": self.topic["id"],
+                    "note": "Test mistake",
+                }
+            ],
+        )
+        self.attempt()
+        self.add("attempts", paper=other["id"], day="2026-01-12")
+        shared = self.attachment(str(paper), b"%PDF-1.4 test shared")
+        self.attachment(other["id"], b"%PDF-1.4 test shared")
+        own = self.attachment(str(paper), b"%PDF-1.4 test unshared")
+        self.add(
+            "thresholds",
+            paper=str(paper),
+            source="Test",
+            provenance="Test",
+            verified=False,
+            bounds={"A": 3},
+        )
+        before = main.state()
+        preview = main.preview_paper_deletion(paper)
+        self.assertEqual(
+            {k: v for k, v in preview.items() if k != "revision"},
+            {
+                "completed": 1,
+                "drafts": 1,
+                "attachments": 2,
+                "thresholds": 1,
+                "questions": 1,
+                "mistakes": 1,
+            },
+        )
+        # Cancel closes the dialog after this read-only request.
+        self.assertEqual(main.state(), before)
+        self.attempt()
+        with self.assertRaises(HTTPException) as stale:
+            main.delete_paper(paper, preview["revision"])
+        self.assertEqual(stale.exception.status_code, 409)
+        self.assertEqual(len(main.state()["attempts"]), 4)
+        main.delete_paper(paper, main.preview_paper_deletion(paper)["revision"])
+        after = main.state()
+        for table in ("subjects", "components", "topics", "exams"):
+            self.assertEqual(before[table], after[table])
+        self.assertEqual(after["papers"], [other])
+        self.assertEqual([a["paper"] for a in after["attempts"]], [other["id"]])
+        self.assertEqual([a["paper"] for a in after["attachments"]], [other["id"]])
+        self.assertEqual(after["thresholds"], [])
+        self.assertTrue((store.ROOT / "attachments" / shared["digest"]).exists())
+        self.assertFalse((store.ROOT / "attachments" / own["digest"]).exists())
+
+    def test_cascade_rolls_back_all_dependents_and_files(self):
+        paper = UUID(self.paper["id"])
+        self.attempt()
+        attachment = self.attachment(str(paper), b"%PDF-1.4 fixture")
+        self.add(
+            "thresholds",
+            paper=str(paper),
+            source="Test",
+            provenance="Test",
+            verified=True,
+            bounds={"A": 3},
+        )
+        with store.database() as db:
+            db.execute(
+                "create trigger fail_paper before delete on papers begin select raise(abort,'injected failure'); end"
+            )
+        preview = main.preview_paper_deletion(paper)
+        before = main.state()
+        with self.assertRaises(sqlite3.IntegrityError):
+            main.delete_paper(paper, preview["revision"])
+        self.assertEqual(main.state(), before)
+        self.assertTrue((store.ROOT / "attachments" / attachment["digest"]).exists())
+
+    def test_lookup_cached_across_database_reopens(self):
+        paper = UUID(self.paper["id"])
+        attempt = self.attempt(status="Completed", earned=7, maximum=10)
+        source = {
+            "source": "https://www.cambridgeinternational.org/Images/test.pdf",
+            "provenance": "Fixture",
+            "verified": True,
+            "maximum": 10,
+            "bounds": {"A": 7},
+        }
+        with patch.object(cambridge, "retrieve", return_value=source) as retrieve:
+            self.assertEqual(main.fetch_thresholds(paper)["status"], "fetched")
+            retrieve.assert_called_once_with(
+                cambridge.PaperIdentity("9709", 2025, "May/Jun", "1", "2")
+            )
+        store.initialize()
+        with patch.object(
+            cambridge, "retrieve", side_effect=AssertionError("Offline cache required")
+        ):
+            cached = main.fetch_thresholds(paper)
+        self.assertEqual(cached["status"], "cached")
+        self.assertEqual(cached["threshold"]["maximum"], 10)
+        self.assertEqual(main.state()["attempts"], [attempt])
+        with store.database() as db:
+            backup = transfer.backup(db)
+            transfer.restore(db, backup, False)
+            self.assertEqual(transfer.backup(db), backup)
+
+    def test_unavailable_lookup_and_existing_manual_set(self):
+        paper = UUID(self.paper["id"])
+        with patch.object(
+            cambridge,
+            "retrieve",
+            side_effect=cambridge.LookupIssue("unavailable", "fixture"),
+        ):
+            self.assertEqual(main.fetch_thresholds(paper)["status"], "unavailable")
+        self.assertEqual(main.state()["thresholds"], [])
+        manual = self.add(
+            "thresholds",
+            paper=str(paper),
+            source="Manual",
+            provenance="Manual",
+            verified=False,
+            bounds={"A": 5},
+        )
+        with patch.object(
+            cambridge, "retrieve", side_effect=AssertionError("Preserve manual entry")
+        ):
+            existing = main.fetch_thresholds(paper)
+        self.assertEqual(existing, {"status": "existing", "threshold": manual})

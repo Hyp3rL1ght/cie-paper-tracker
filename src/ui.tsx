@@ -4,10 +4,12 @@ export function Modal({
   title,
   children,
   close,
+  busy = false,
 }: {
   title: string;
   children: ReactNode;
   close: () => void;
+  busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -16,10 +18,22 @@ export function Modal({
     return () => d.close();
   }, []);
   return (
-    <dialog ref={ref} aria-label={title} onCancel={close}>
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) close();
+      }}
+    >
       <div className="dialogHead">
         <h2>{title}</h2>
-        <button className="icon" onClick={close} aria-label="Close">
+        <button
+          className="icon"
+          disabled={busy}
+          onClick={close}
+          aria-label="Close"
+        >
           <X size={18} />
         </button>
       </div>

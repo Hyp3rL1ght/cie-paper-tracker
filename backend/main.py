@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import store, transfer
+from . import cambridge, store, transfer
 from .models import MODELS
 
 
@@ -126,6 +126,8 @@ def used_topic(db, uid):
 def delete(kind: str, uid: UUID, confirm: bool = False):
     if kind not in MODELS or not confirm:
         raise ValueError("Confirm deletion")
+    if kind == "papers":
+        raise ValueError("Preview and confirm deletion from the paper detail")
     with store.database() as db:
         if kind == "topics" and used_topic(db, uid):
             raise ValueError("This topic has linked questions")
@@ -141,6 +143,48 @@ def delete(kind: str, uid: UUID, confirm: bool = False):
             else []
         )
         db.execute(f"delete from {kind} where id=?", (str(uid),))
+    transfer.release_unused(removed)
+    return {"deleted": True}
+
+
+@app.post("/api/papers/{uid}/thresholds/fetch")
+def fetch_thresholds(uid: UUID):
+    result = cambridge.fetch(str(uid))
+    if result["status"] == "missing":
+        raise HTTPException(404, "Paper no longer exists")
+    return result
+
+
+@app.get("/api/papers/{uid}/deletion")
+def preview_paper_deletion(uid: UUID):
+    with store.database() as db:
+        preview = store.paper_deletion(db, str(uid))
+        if preview is None:
+            raise HTTPException(404, "Paper no longer exists")
+        return preview
+
+
+@app.delete("/api/papers/{uid}")
+def delete_paper(uid: UUID, revision: str):
+    paper = str(uid)
+    with store.database() as db:
+        preview = store.paper_deletion(db, paper)
+        if preview is None:
+            raise HTTPException(404, "Paper no longer exists")
+        if revision != preview["revision"]:
+            raise HTTPException(
+                409, "Paper data changed. Review the updated counts before deleting."
+            )
+        removed = [
+            digest
+            for (digest,) in db.execute(
+                "select json_extract(doc,'$.digest') from attachments where parent=?",
+                (paper,),
+            )
+        ]
+        for table in store.PAPER_DEPENDENTS:
+            db.execute(f"delete from {table} where parent=?", (paper,))
+        db.execute("delete from papers where id=?", (paper,))
     transfer.release_unused(removed)
     return {"deleted": True}
 

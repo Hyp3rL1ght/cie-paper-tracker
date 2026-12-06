@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { ThresholdProvider } from "./ThresholdLookup";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BookOpen,
@@ -16,7 +17,14 @@ import {
   X,
   PanelLeft,
 } from "lucide-react";
-import { type DB, type Save, type Remove, type Attempt, api } from "./data";
+import {
+  type DB,
+  type Threshold,
+  type Save,
+  type Remove,
+  type Attempt,
+  api,
+} from "./data";
 import { Sky, Cat } from "./Art";
 import { Overview } from "./Overview";
 import { Settings } from "./Catalog";
@@ -54,7 +62,7 @@ function App() {
     [error, E] = useState(""),
     [loading, L] = useState(false);
   const blocker = useRef<(() => Promise<boolean>) | null>(null);
-  async function reload() {
+  const reload = useCallback(async () => {
     L(true);
     try {
       D(await api("state"));
@@ -65,7 +73,7 @@ function App() {
     } finally {
       L(false);
     }
-  }
+  }, []);
   useEffect(() => {
     void reload().catch(() => {});
   }, []);
@@ -82,6 +90,32 @@ function App() {
     window.addEventListener("popstate", moved);
     return () => window.removeEventListener("popstate", moved);
   }, []);
+  const applyThreshold = useCallback((threshold: Threshold) => {
+    D((current) => {
+      if (
+        !current?.papers.some((paper) => paper.id === threshold.paper) ||
+        current.thresholds.some(
+          (existing) => existing.paper === threshold.paper,
+        )
+      )
+        return current;
+      return { ...current, thresholds: [...current.thresholds, threshold] };
+    });
+  }, []);
+  function paperDeleted(paper: string) {
+    D(
+      (current) =>
+        current && {
+          ...current,
+          papers: current.papers.filter((item) => item.id !== paper),
+          attempts: current.attempts.filter((item) => item.paper !== paper),
+          thresholds: current.thresholds.filter((item) => item.paper !== paper),
+          attachments: current.attachments.filter(
+            (item) => item.paper !== paper,
+          ),
+        },
+    );
+  }
   function move(s: string) {
     history.pushState(null, "", "#" + s.toLowerCase().replace(" ", "-"));
     P(s);
@@ -144,7 +178,7 @@ function App() {
       throw e;
     }
   };
-  return (
+  const content = (
     <div className="app">
       {open && (
         <button
@@ -250,7 +284,7 @@ function App() {
                 />
               )}{" "}
               {page === "Papers" && (
-                <Papers {...{ d, save, remove, edit, reload }} />
+                <Papers {...{ d, save, remove, edit, reload, paperDeleted }} />
               )}
               {page === "Mark paper" && (
                 <MarkPage
@@ -272,6 +306,11 @@ function App() {
         </div>
       </main>
     </div>
+  );
+  return (
+    <ThresholdProvider onThreshold={applyThreshold}>
+      {content}
+    </ThresholdProvider>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

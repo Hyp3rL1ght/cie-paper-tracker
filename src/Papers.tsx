@@ -1,3 +1,5 @@
+import { PaperDeletion } from "./PaperDeletion";
+import { ThresholdLookup } from "./ThresholdLookup";
 import { useState } from "react";
 import {
   Search,
@@ -29,12 +31,14 @@ export function Papers({
   remove,
   edit,
   reload,
+  paperDeleted,
 }: {
   d: DB;
   save: Save;
   remove: Remove;
   edit: (a: Attempt) => void;
   reload: () => Promise<void>;
+  paperDeleted: (paper: string) => void;
 }) {
   const [q, Q] = useState(""),
     [filters, F] = useState<Record<string, string>>({}),
@@ -42,7 +46,9 @@ export function Papers({
     [editor, E] = useState<Paper | null | false>(false),
     [more, M] = useState(false),
     [role, R] = useState("Question paper"),
-    [msg, G] = useState("");
+    [msg, G] = useState(""),
+    [deleting, setDeleting] = useState(false),
+    [manual, setManual] = useState<{ paper: string; source?: string }>();
   const selected = d.papers.find((p) => p.id === detail);
   const visible = d.papers.filter((p) => {
     const { s, c, title } = info(d, p),
@@ -209,7 +215,7 @@ export function Papers({
           </Empty>
         )}
       </section>
-      {selected && editor === false && (
+      {selected && editor === false && !deleting && !manual && (
         <Modal title={info(d, selected).title} close={() => D("")}>
           <div className="form">
             <div className="actions">
@@ -224,13 +230,16 @@ export function Papers({
                 <Pencil />
                 Edit paper
               </button>
-              <button
-                onClick={() => void remove("papers", selected).catch(() => {})}
-              >
+              <button onClick={() => setDeleting(true)}>
                 <Trash2 />
-                Delete
+                Delete paper
               </button>
             </div>
+            <ThresholdLookup
+              paper={selected.id}
+              threshold={d.thresholds.find((t) => t.paper === selected.id)}
+              review={(source) => setManual({ paper: selected.id, source })}
+            />
             <h3>Attempts & question breakdown</h3>
             {d.attempts
               .filter((a) => a.paper === detail)
@@ -324,6 +333,27 @@ export function Papers({
             <output>{msg}</output>
           </div>
         </Modal>
+      )}
+      {selected && deleting && (
+        <PaperDeletion
+          paper={selected.id}
+          title={info(d, selected).title}
+          close={() => setDeleting(false)}
+          deleted={() => {
+            D("");
+            setDeleting(false);
+            paperDeleted(selected.id);
+          }}
+        />
+      )}
+      {manual && (
+        <Editor
+          d={d}
+          k="thresholds"
+          save={save}
+          defaults={manual}
+          close={() => setManual(undefined)}
+        />
       )}
       {editor !== false && (
         <Editor

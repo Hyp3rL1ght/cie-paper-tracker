@@ -988,3 +988,34 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+.thresholdStatus {
+  overflow-wrap: anywhere;
+}
+.thresholdStatus .actions {
+  margin-top: 8px;
+}
+.thresholdStatus .actions:empty {
+  display: none;
+}
+.deletionImpact {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.deletionImpact dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.danger {
+  color: #f8d7df;
+  background: #552f3c;
+  border-color: #85505e;
+}
+.danger:hover {
+  background: #693747;
+}
