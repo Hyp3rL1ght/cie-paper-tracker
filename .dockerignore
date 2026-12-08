@@ -10,3 +10,5 @@
 !tsconfig.json
 !vite.config.ts
 !requirements.txt
+!public/
+!public/favicon.svg

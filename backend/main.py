@@ -2,16 +2,16 @@ import csv
 import hashlib
 import json
 import os
+import re
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import cambridge, store, transfer
 from .models import MODELS
@@ -24,17 +24,40 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+LOCAL_HOST = re.compile(r"(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?")
+TAILSCALE_HOST = os.getenv("TRACKER_TAILSCALE_HOST", "")
+TAILSCALE_ORIGIN = os.getenv("TRACKER_TAILSCALE_ORIGIN", "")
+if TAILSCALE_HOST or TAILSCALE_ORIGIN:
+    dns_label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    if (
+        not re.fullmatch(rf"{dns_label}\.{dns_label}\.ts\.net", TAILSCALE_HOST)
+        or TAILSCALE_ORIGIN != f"https://{TAILSCALE_HOST}"
+    ):
+        raise RuntimeError(
+            "Set TRACKER_TAILSCALE_HOST to an exact Tailscale Serve hostname and "
+            "TRACKER_TAILSCALE_ORIGIN to its HTTPS origin without a trailing slash."
+        )
 
 
 @app.middleware("http")
 async def guards(request: Request, call_next):
-    if request.method not in ("GET", "HEAD"):
-        origin = request.headers.get("origin")
-        if (
-            origin and urlsplit(origin).netloc != request.headers.get("host")
-        ) or request.headers.get("x-tracker") != "local":
-            return JSONResponse({"detail": "Local application requests only"}, 403)
+    hosts = request.headers.getlist("host")
+    host = hosts[0].lower() if len(hosts) == 1 else ""
+    if LOCAL_HOST.fullmatch(host):
+        expected_origin = f"http://{host}"
+    elif TAILSCALE_HOST and host in (TAILSCALE_HOST, f"{TAILSCALE_HOST}:443"):
+        # Serve terminates TLS, so the backend connection itself is HTTP.
+        expected_origin = TAILSCALE_ORIGIN
+    else:
+        return JSONResponse({"detail": "Invalid host header"}, 400)
+
+    origins = request.headers.getlist("origin")
+    if origins and origins != [expected_origin]:
+        return JSONResponse({"detail": "Same-origin tracker requests only"}, 403)
+    if request.method not in ("GET", "HEAD") and request.headers.getlist(
+        "x-tracker"
+    ) != ["local"]:
+        return JSONResponse({"detail": "Tracker request header required"}, 403)
     response = await call_next(request)
     response.headers.update(
         {

@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit
 COPY src src
+COPY public public
 COPY index.html tsconfig.json vite.config.ts ./
 RUN npm run build
 FROM python:3.13-slim

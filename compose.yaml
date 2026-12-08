@@ -1,6 +1,9 @@
 services:
   tracker:
     build: .
+    environment:
+      TRACKER_TAILSCALE_HOST: "${TRACKER_TAILSCALE_HOST:-}"
+      TRACKER_TAILSCALE_ORIGIN: "${TRACKER_TAILSCALE_ORIGIN:-}"
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

@@ -25,6 +25,25 @@ SQLite, PDFs and pre-restore backups live under `/data` in the Compose-managed `
 
 **Update** by downloading a full backup in Settings, putting the reviewed application update in the project directory, then running `docker compose up --build -d` again. The server applies versioned SQLite migrations during startup.
 
+## Private access with Tailscale Serve
+
+With Tailscale Serve already proxying to `http://127.0.0.1:8080`, add these entries to a local `.env` file beside `compose.yaml`. Replace the example hostname in both entries with your own Serve hostname. Use the HTTPS origin without a trailing slash.
+
+```dotenv
+TRACKER_TAILSCALE_HOST=tracker.example-tailnet.ts.net
+TRACKER_TAILSCALE_ORIGIN=https://tracker.example-tailnet.ts.net
+```
+
+From the same project directory and with the same Compose project name, apply the configuration.
+
+```sh
+docker compose up --build -d tracker
+```
+
+Open the Serve HTTPS URL on your phone while connected to the tailnet. Localhost stays available. Both addresses serve the same container, database and PDFs from the existing volume. With both settings empty, access defaults to localhost.
+
+Docker still publishes only on `127.0.0.1`. Use private Serve and restrict access to trusted devices or users in your tailnet policy. Everyone allowed to reach the Serve endpoint can read and edit the single workspace. Keep the local `.env` file out of version control. The repository already ignores it.
+
 ## Start directly on this machine
 
 Use Python 3.13 or 3.14 with SQLite, and Node 22.18 or newer with npm. Run these commands from the repository root.
@@ -100,7 +119,7 @@ FastAPI serves the Vite production bundle and validates mutations with Pydantic.
 
 Paper deletion shows the counts of completed attempts, drafts, question rows, mistakes, PDF attachments and threshold sets. Confirm to remove these records and the paper in one SQLite transaction. If the paper or any affected record changes while the dialog is open, refresh the counts before confirming again. Shared subjects, components and topics are preserved. Physical PDF cleanup runs after the database commit and removes a file only after its last reference is gone. Backups retain their own copy.
 
-The application is designed for a trusted, single-user machine. It has no account system or LAN mode. Keep the documented loopback binding. The API checks hosts and mutation origins and serves PDFs as downloads.
+The application uses a single shared workspace and relies on Tailscale for private remote access when configured. Keep the documented loopback binding. The API checks the host and any supplied origin, requires a tracker header for writes, and serves PDFs as downloads.
 
 React and TypeScript provide the six views. Vite and Tailwind build the stylesheet and assets locally. Recharts draws score trends and Lucide provides icons. The landscape and sleeping cat are original SVGs. Runtime fonts use the system stack. Frontend versions and transitive dependencies are locked in `package-lock.json`; Python runtime requirements are pinned in `requirements.txt`.
 
