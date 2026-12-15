@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { ThresholdProvider } from "./ThresholdLookup";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -29,7 +30,9 @@ import { Settings } from "./Catalog";
 import { Papers } from "./Papers";
 import { MarkPage } from "./Mark";
 import "./style.css";
-const nav = [
+// Phase 3 packages a read-only preview. Never request a laptop workspace.
+const prototype = import.meta.env.MODE === "android";
+const pages = [
   ["Dashboard", LayoutDashboard],
   ["Papers", Files],
   ["Mark paper", PencilLine],
@@ -37,6 +40,9 @@ const nav = [
   ["Analytics", ChartNoAxesColumnIncreasing],
   ["Settings", Cog],
 ] as const;
+const nav = prototype
+  ? pages.filter(([name]) => ["Dashboard", "Topics", "Analytics"].includes(name))
+  : pages;
 const descriptions: Record<string, string> = {
   Dashboard: "Completed full papers, including retakes.",
   Papers: "Your past papers, attempts and supporting documents.",
@@ -53,6 +59,7 @@ function route() {
   );
 }
 function App() {
+  const [probe, setProbe] = useState("");
   const [d, D] = useState<DB | null>(null),
     [page, P] = useState<string>(route),
     [selected, A] = useState<Attempt | null>(null),
@@ -63,7 +70,28 @@ function App() {
   const reload = useCallback(async () => {
     L(true);
     try {
-      D(await api("state"));
+      if (prototype) {
+        const { registerPlugin } = await import("@capacitor/core");
+        const storage = registerPlugin<{
+          check(): Promise<{ version: string; count: number; marker: string }>;
+        }>("StorageProbe");
+        const { version, count, marker } = await storage.check();
+        setProbe(
+          `SQLite ${version} passed · Check ${count} · Store ${marker.slice(0, 8)}`,
+        );
+        D({
+          subjects: [],
+          components: [],
+          topics: [],
+          exams: [],
+          papers: [],
+          attempts: [],
+          thresholds: [],
+          attachments: [],
+        });
+      } else {
+        D(await api("state"));
+      }
       E("");
     } catch (e) {
       E((e as Error).message);
@@ -187,7 +215,8 @@ function App() {
       )}
       <aside className={open ? "open" : ""}>
         <div className="brand">
-          CIE Tracker<small>Past paper journal</small>
+          CIE Tracker
+          <small>{prototype ? "DEV · Offline preview" : "Past paper journal"}</small>
         </div>
         <nav aria-label="Workspace">
           {nav.map(([n, I]) => (
@@ -224,7 +253,11 @@ function App() {
               <Menu />
             </button>
             <PanelLeft size={16} className="desktop" />
-            <span>Workspace</span>
+            {prototype ? (
+              <strong className="devBadge">DEV</strong>
+            ) : (
+              <span>Workspace</span>
+            )}
             <ChevronRight size={13} />
             <b>{page}</b>
           </div>
@@ -253,13 +286,20 @@ function App() {
               </button>
             </div>
           )}
+          {prototype && (
+            <section className="panel" role="status">
+              <h2>Offline storage check</h2>
+              <p>{probe || (error ? "Native check failed" : "Checking native SQLite…")}</p>
+              <p>Read-only preview. No study records, laptop connection or sync.</p>
+            </section>
+          )}
           {!d ? (
             <section className="panel">
               {loading ? (
                 "Opening local workspace…"
               ) : (
                 <button onClick={() => void reload().catch(() => {})}>
-                  Retry loading workspace
+                  {prototype ? "Retry storage check" : "Retry loading workspace"}
                 </button>
               )}
             </section>
@@ -270,7 +310,7 @@ function App() {
                   key={page}
                   d={d}
                   page={page}
-                  go={go}
+                  go={prototype ? undefined : go}
                   edit={edit}
                   save={save}
                 />

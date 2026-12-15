@@ -247,6 +247,18 @@ header {
   font-size: 12px;
   color: #aeb0c1;
 }
+.devBadge {
+  color: #151724;
+  background: #e6b18e;
+  padding: 3px 8px;
+  border-radius: 6px;
+  letter-spacing: 1px;
+}
+header:has(.devBadge) {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
 .crumb b {
   font-weight: 500;
   color: #e1e2eb;

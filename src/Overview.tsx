@@ -176,7 +176,7 @@ export function Overview({
 }: {
   d: DB;
   page: string;
-  go: (s: string) => void;
+  go?: (s: string) => void;
   edit: (a: Attempt) => void;
   save: Save;
 }) {
@@ -274,7 +274,7 @@ export function Overview({
             ["90", "Last 90 days"],
           ]}
         />
-        {dashboard && (
+        {dashboard && go && (
           <button
             className="primary markAction"
             onClick={() => go("Mark paper")}
@@ -370,9 +370,11 @@ export function Overview({
                 <History />
                 Recent attempts
               </h2>
-              <button className="link" onClick={() => go("Papers")}>
-                Library <ArrowUpRight size={14} />
-              </button>
+              {go && (
+                <button className="link" onClick={() => go("Papers")}>
+                  Library <ArrowUpRight size={14} />
+                </button>
+              )}
             </div>
             {items.length ? (
               items.slice(-4).reverse().map(attemptRow)

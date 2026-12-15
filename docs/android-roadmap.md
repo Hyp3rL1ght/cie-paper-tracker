@@ -20,7 +20,7 @@ Use the explicit project, file and environment flags in the README. Before start
 
 ## Independently testable phases
 
-Only Phases 1 and 2 are authorized. Stop after Phase 2 for approval. No Android installation or prototype work in this phase.
+Phases 2 and 3 passed manual verification. The [DEV prototype](android-prototype.md) uses project-local tools and a disposable database. Stop before Phase 4 for approval.
 
 ### 1. Inspection and design
 
@@ -35,7 +35,7 @@ Review SPEC, both UI references, current source, schema, security, deployment an
 
 ### 3. Feasibility and storage decision gate
 
-After approval, verify the EndeavourOS toolchain and use a DEV-only APK in the existing repository. Package local assets and test airplane-mode launch, SQLite feature compatibility, atomic rollback, reopen after process death and serialized native access without the WebView. Check app ID, visible DEV indicator and independent storage. Compare a maintained integration against the narrow native bridge criteria in the architecture. Record evidence and choose a supported path before implementing the repository. If neither works, pause for design review. WorkManager is deferred.
+Verify the EndeavourOS toolchain and use a DEV-only APK in the existing repository. Package local assets and test airplane-mode launch, SQLite feature compatibility, atomic rollback, reopen after process death and serialized native access without the WebView. Check app ID, visible DEV indicator and independent storage. Compare a maintained integration against the narrow native bridge criteria in the architecture. Record evidence and choose a supported path before implementing the repository. If neither works, pause for design review. WorkManager is deferred.
 
 ### 4. Shared repository and browser parity
 
@@ -75,6 +75,19 @@ Rehearse the recovery procedures below, test a signed APK upgrade with the same 
 
 **After MVP reliability is demonstrated**, separately scope QR pairing, advanced manual merging, populated-phone import, multi-device support and WorkManager. Reuse the protocol, generation tracking and headless native access. Do not require those features for MVP acceptance.
 
+### 13. Public distribution (proposal only)
+
+Start only after Phase 12 and separate approval to distribute publicly. Decide the supported desktop platforms, permanent Android application ID, signing custody, project license and publication policy before the first release. This proposal creates no workflow, tag or public artifact.
+
+- **Desktop distribution.** Offer a versioned Compose bundle with a tested local service, bundled UI, startup and shutdown commands and persistent storage outside the installation directory. Evaluate native installers per platform. Bind to loopback by default. Test clean installation, offline restart, upgrades preserving records and PDFs, backup and rollback on each supported OS.
+- **Signed APKs.** Use a stable release ID and protected signing key distinct from DEV. Back up the key securely, increment the Android version code and verify the certificate fingerprint and APK signature. Exclude the probe, test helpers and debug configuration. Test a clean install, coexistence with DEV and an update over the previous signed release.
+- **Onboarding and optional sync.** Let users start offline on either device without an account or network. Explain local storage, how to record a first attempt, missing thresholds and backup. Offer private authenticated pairing separately. Explain Tailscale prerequisites, revocation, conflicts and individual PDF downloads. Verify declining sync leaves local features usable and no listener publicly exposed.
+- **Licensing.** Obtain owner approval for the project license. Inventory distributed code, libraries, fonts, artwork and tools, include required notices and review redistribution rights. Exclude unlicensed exam materials, personal records, credentials and developer-only assets. Document the project's relationship to Cambridge accurately.
+- **Documentation.** Publish requirements, installation and signature checks, first use, storage paths, privacy, optional sync setup, troubleshooting, backup, restore, upgrade and rollback instructions. Include a changelog and a desktop, Android, schema and protocol compatibility table.
+- **Automated GitHub releases.** Propose a GitHub Actions workflow for approved version tags. Test the tagged commit using synthetic fixtures, build platform packages, sign in a protected job and verify outputs. Produce SHA-256 checksums, notices, compatibility notes and a draft GitHub Release. Restrict publishing permissions to the release job. Require maintainer review before publication and leave failures unpublished.
+
+**Acceptance:** rehearse a draft release from a clean checkout. Verify candidate files against checksums and signing identity, then follow the public instructions on clean devices and an upgrade fixture. Confirm data preservation, offline use, optional sync and recovery. Reject packages containing secrets, user data or DEV components. Obtain explicit approval before making any release public.
+
 ## Backup, migration and rollback runbook
 
 These procedures apply to isolated fixtures during development. Any future real-data operation requires explicit authorization and a maintenance window.
@@ -111,6 +124,6 @@ npm run lint
 npm run build
 ```
 
-Only after the Android project is approved and present, run `npm run build` and `npx cap sync android`, then from `android/` run `./gradlew testDebugUnitTest lintDebug assembleDebug` and `./gradlew connectedDebugAndroidTest` on an emulator or test device.
+For the prototype use `npm run android:sync` to build and copy the Android-specific assets. Run the host and Android checks described in the [prototype guide](android-prototype.md).
 
 Keep shared contract fixtures for validation, grading boundaries, missing or mismatched thresholds, topic aggregation, retakes, CSV, backup fidelity and corrupt input. Exercise transaction interruption, full-disk conditions and repeat delivery against isolated replicas. Report executed checks, skipped device tests and limitations separately. No production deployment until backup restore, rollback, migration equivalence, sync recovery, private access controls and device upgrades have all been demonstrated and approved.

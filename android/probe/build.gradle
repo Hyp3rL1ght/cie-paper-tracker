@@ -1,0 +1,15 @@
+// Compile the same probe against the desktop and Android variants of AndroidX.
+// The APK supplies the Android runtime, never the desktop native libraries.
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    compileOnly "androidx.sqlite:sqlite-bundled-jvm:$sqliteVersion"
+    testImplementation "androidx.sqlite:sqlite-bundled-jvm:$sqliteVersion"
+    testImplementation "junit:junit:$junitVersion"
+}
+
+test {
+    systemProperty 'probe.classpath', sourceSets.test.runtimeClasspath.asPath
+}

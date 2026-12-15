@@ -50,7 +50,8 @@ synthetic development backups through the preview and confirmation flow on that
 same instance. Keep exports out of Git. Never remove the volume as part of an update.
 
 See the [Android architecture](docs/android-architecture.md), [sync protocol](docs/sync-protocol.md)
-and [phased roadmap](docs/android-roadmap.md). Android packaging and sync are planned work.
+and [phased roadmap](docs/android-roadmap.md). The [Phase 3 DEV prototype](docs/android-prototype.md)
+packages a read-only preview and an independent SQLite diagnostic. It cannot sync or edit study data.
 
 ## Production installation with Docker Compose (port 8080)
 

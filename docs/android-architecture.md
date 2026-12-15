@@ -1,6 +1,6 @@
 # Android architecture
 
-This is the approved design for future implementation. Phase 2 establishes an isolated laptop baseline only. [Roadmap and recovery](android-roadmap.md) · [Sync protocol](sync-protocol.md)
+This is the approved target design. Phase 2 established the isolated laptop baseline. See the [Phase 3 prototype results](android-prototype.md) for the limited Android build. [Roadmap and recovery](android-roadmap.md) · [Sync protocol](sync-protocol.md)
 
 ## Product boundary
 

@@ -16,6 +16,8 @@ __pycache__/
 !.env.android-dev.example
 
 # Android build outputs, machine settings and signing material
+/.android-tools/
+/dist-android/
 android/**/build/
 android/**/.gradle/
 android/**/.kotlin/
