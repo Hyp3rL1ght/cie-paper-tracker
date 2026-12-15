@@ -1,0 +1,19 @@
+# Standalone development project. Never overlay this on compose.yaml.
+name: cie-tracker-android-dev
+services:
+  tracker:
+    build: .
+    environment:
+      TRACKER_DATA: /data
+      TRACKER_TAILSCALE_HOST: ""
+      TRACKER_TAILSCALE_ORIGIN: ""
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - data:/data
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  data:
+    name: cie-tracker-android-dev-data

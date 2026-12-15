@@ -1,0 +1,88 @@
+# Android architecture
+
+This is the approved design for future implementation. Phase 2 establishes an isolated laptop baseline only. [Roadmap and recovery](android-roadmap.md) · [Sync protocol](sync-protocol.md)
+
+## Product boundary
+
+A single user can work on a laptop or phone independently for weeks without contact. The MVP includes offline record management, marking and analytics, secure manual pairing, two-way sync, manual and foreground automatic sync, preservation of competing edits, individually downloaded PDFs and tested recovery. Local saves must never depend on laptop availability. A laptop outage can delay convergence indefinitely.
+
+Defer QR pairing, advanced field-level conflict editing, combining a populated phone with another dataset, more than one paired phone and WorkManager. Keep device IDs, versioned interfaces and a native sync entry point so these additions do not require replacing the local store.
+
+## Current system
+
+React 19, TypeScript, Vite 7, Tailwind, custom CSS, Recharts and Lucide provide six screens. The packaged desktop frontend is served by FastAPI under the same origin. A browser needs that local service, even when the laptop has no internet. Docker stores SQLite and PDF files under `/data`. Pydantic validates documents, Python manages imports and Cambridge lookup, and Poppler extracts threshold text.
+
+`src/main.tsx` loads `GET /api/state` into React state. It uses `PUT /api/records/{kind}/{id}` with `_previous` for optimistic updates and confirmed DELETE for simple removals. The fetch helper in `src/data.ts` sends `X-Tracker: local`. Paper deletion has a separate dependency preview and SHA-256 revision. Other direct HTTP dependencies include attachment links and uploads in Papers, import previews and export links in Catalog, and threshold requests in ThresholdLookup. Threshold lookup opt-in currently lives in browser local storage.
+
+### Storage today
+
+`backend/store.py` initializes `tracker.sqlite3` at `PRAGMA user_version=1`, accepts version 1 and rejects other nonzero versions. There is no incremental migration runner yet. Tables store a UUID text primary key and validated JSON `doc`. Stored generated parent columns reference JSON-linked parents. Expression indexes enforce case-insensitive uniqueness.
+
+| Table | Parent | Additional uniqueness |
+| --- | --- | --- |
+| subjects | — | code |
+| components | subject | subject, name, variant |
+| topics | subject | subject, version, name |
+| exams | subject | — |
+| papers | component | component, year, session |
+| attempts | paper | — |
+| thresholds | paper | one per paper |
+| attachments | paper | — |
+
+Question rows, mistake categories, notes and resolved flags are embedded in attempts. Topic references inside rows require explicit same-subject validation and deletion checks. Attachments point to shared files by SHA-256 digest. Foreign keys are enabled. Current database contexts use `BEGIN IMMEDIATE` even for reads. Avoid holding write locks over network operations. The existing full-state read is a useful initial contract, but large histories should be measured before introducing pagination.
+
+## Platform choice and decision gate
+
+Package the existing Vite build as local Capacitor assets. Never configure the installed app to load a remote development URL. Keep FastAPI and SQLite on the laptop. The phone owns a separate durable native SQLite database. Only the phone initiates connections to the laptop.
+
+A PWA offers high UI reuse but less control over storage and later scheduled work. React Native or Flutter would require replacing much of the DOM and CSS interface. An embedded Python server adds another runtime and lifecycle. A hosted coordinator would introduce an external dependency. Capacitor with native SQLite best fits this project.
+
+**Gate before committing to a custom bridge.** Prototype a maintained compatible Capacitor SQLite integration and evaluate its native access path. Compare with a narrow Kotlin bridge over [AndroidX bundled SQLite](https://developer.android.com/jetpack/androidx/releases/sqlite) if needed. Use a disposable database inside the same repository's Android module. Require JSON functions, stored generated columns, expression indexes, foreign keys, atomic migrations, durable reopen, rollback and serialized access from a native test without a WebView. Test offline APK startup and process death. Prefer the simpler maintained option if it meets all criteria. Document the measured decision and any blockers before building the full repository. Production WorkManager scheduling is outside this gate.
+
+## Shared application boundary
+
+Introduce a React provider for typed repositories. Keep the current DB snapshot and entity shapes. Hide all HTTP paths, native calls and file pickers behind adapters.
+
+| Contract | Operations |
+| --- | --- |
+| TrackerRepository | loadState, saveRecord with previous value, deleteRecord with expected version, previewPaperDeletion, deletePaper with reviewed revision, subscribe to committed changes |
+| File and transfer services | list, add, download, open, remove offline copy, export, preview import and apply reviewed import |
+| Threshold service | read cached data, enter or import locally, request lookup when available |
+| SyncService | pair, getStatus, syncNow, listConflicts, resolveConflict, subscribe to status |
+
+`HttpTrackerRepository` retains the existing browser API. `AndroidTrackerRepository` calls typed native operations. Do not expose arbitrary SQL, arbitrary file paths or arbitrary credential-bearing HTTP requests to the WebView. Keep sync metadata out of Pydantic domain documents. Protect generic deletes against stale state as part of later sync work.
+
+Reuse Overview, UI controls, SVG art, types, grading, topic aggregation, statistics and chart calculations. Adapt Mark, Papers, PaperDeletion, Catalog, ThresholdLookup and routing to these interfaces. Share validation fixtures between TypeScript, Android and Pydantic. The laptop validates every incoming mutation. Keep grading formulas in TypeScript. Preserve blank versus zero, partial coverage, drafts, retakes, local dates, verified exact variant and raw maximum checks, topical practice rules and N/A for missing thresholds.
+
+### Local saves and React refresh
+
+- Commit each local mutation and its outbox change together. Show “Saved on this device” only after commit. Report remote acknowledgement separately. Preserve failed edits for retry.
+- Keep draft saves prompt. Flush pending edits on navigation and pause where possible. The current browser debounce of 450 ms and unload handler alone cannot protect against Android process death. Test killing the app immediately after a confirmed save.
+- Maintain a durable local generation counter incremented in each UI-visible transaction, including sync, conflict resolution, restore and cache changes. Emit a native notification after commit with generation and affected record IDs. Subscribe before loading. Read generation and snapshot consistently, discard stale asynchronous results and repeat if a newer generation arrived.
+- On start and resume compare generation even if no notification arrived. Reload after dataset replacement and after later background work. Refresh inactive views and analytics. Preserve the active editor's working copy and original base if its record changed underneath it. Show a review prompt before replacing, deleting or re-saving it.
+- Keep preferences, cache status and credentials device-local. Disable automatic platform backup of device identity, secrets and private tracker storage in favor of reviewed recovery exports.
+
+## Offline files and lookup
+
+Automatically sync attachment metadata only. Show availability, download progress, retry, unavailable, pending upload and verified offline states for question papers, mark schemes and completed work.
+
+1. On explicit selection, stream to a temporary app-private file. Enforce the existing 20 MiB limit, PDF signature, length and SHA-256. Retry interrupted downloads safely from scratch. Never expose a partial file as available.
+2. Atomically rename to durable app-private files storage keyed by digest. Commit cache state and reconcile orphan or missing files on startup. Open through a temporary read-only content URI with a compatible viewer. Explain when no viewer is installed.
+3. Report storage use. Removing an offline copy affects only this device. Reclaim shared bytes after the last local reference disappears. Protect pending uploads and conflict evidence. Deleting tracker metadata is a separate confirmed operation.
+4. For local additions preserve the original until the laptop acknowledges both bytes and metadata. See the [transfer protocol](sync-protocol.md).
+
+Manual thresholds, local imports, cached verified thresholds and all calculations work offline. Keep official lookup and PDF parsing on the laptop, with explicit unavailable and manual-review states. Uncached retrieval needs laptop internet access. Do not overwrite an existing manual set. Preserve the opt-in preference per device.
+
+## Mobile experience and isolation
+
+Keep the existing midnight cards, restrained accents, typography, moon, stars and sleeping cat from both references. Use bundled or system assets. Retain all six sections with compact primary navigation and a More menu. Stack charts, adapt filters and marking rows, provide numeric keyboards and reachable completion actions. Handle safe areas, Android Back, reduced motion and keyboard resizing. Show last successful sync, pending count, conflicts, offline status and Sync now.
+
+Use a distinct development application ID ending in `.dev`, distinct signing identity, DEV launcher name and persistent visible DEV badge. Separate private storage, Keystore aliases and pairing credentials. Restrict development builds to approved private development endpoints. Both peers must reject a mismatched environment before any record exchange. Bind credentials to the environment and dataset. Never import production credentials into development.
+
+## EndeavourOS prerequisites for later phases
+
+The [Capacitor 8 baseline](https://capacitorjs.com/docs/updating/8-0) uses Node 22+ (use a compatible LTS, at least 22.18 for this project's test command), npm, Android Studio Otter 2025.2.1 or newer, SDK platform 36, min SDK 24 and target SDK 36. Plan for JDK 21, SDK command-line tools, build tools, platform tools including ADB, the generated Gradle wrapper and compatible Kotlin tooling. Check actual device API and WebView support in the prototype.
+
+Use SDK Manager for SDK packages. For USB testing check [Linux device permissions and udev rules](https://developer.android.com/studio/run/device) on EndeavourOS. Emulator testing optionally requires KVM and an Android system image. Lock Capacitor core, CLI and Android to compatible releases, pin the selected SQLite integration and retain the Gradle wrapper. Keep signing material outside Git. No Android dependencies are required for Phase 2.
+
+Later, [WorkManager](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work) can call the same native engine with unique network-constrained work and a periodic fallback around 30 minutes. The periodic minimum is 15 minutes and Android can delay execution. No promise of immediate background delivery, especially after force-stop. The MVP uses foreground triggers and manual retries only.

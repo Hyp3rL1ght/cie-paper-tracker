@@ -1,0 +1,116 @@
+# Android roadmap and data recovery
+
+[Architecture](android-architecture.md) · [Protocol and failure tests](sync-protocol.md) · [Development commands](../README.md#android-branch-development-port-8081)
+
+## Operating limits
+
+Work only in this checkout on `feature/android-offline-sync`. Check `git branch --show-current` and `git status --short` before each phase. Stop on a branch mismatch. No worktree, merge, push, production migration or Serve reconfiguration is part of development. Preserve the existing references, deployment, production SQLite, volumes and records. Use synthetic data and temporary test databases. Do not import real backups into development.
+
+| Development resource | Required value |
+| --- | --- |
+| Project and file | `cie-tracker-android-dev` and standalone `compose.android-dev.yaml` |
+| Environment | `--env-file .env.android-dev`, separate from production `.env` |
+| Published port | `127.0.0.1:8081` to container port 8080 |
+| Only mount | volume `cie-tracker-android-dev-data` at `/data` |
+| Vite API | `http://127.0.0.1:8081` only |
+| Tailscale | Both settings empty until separate approval for a private test route |
+| Future phone | distinct `.dev` application ID, DEV label, separate secrets and development-only pairing |
+
+Use the explicit project, file and environment flags in the README. Before starting, inspect rendered Compose configuration, check for port and resource ownership conflicts and stop on any discrepancy. After startup inspect the actual container and volume before writing. Do not use bare Compose commands or combine files. Stop only this project to roll back deployment changes. Retain its volume.
+
+## Independently testable phases
+
+Only Phases 1 and 2 are authorized. Stop after Phase 2 for approval. No Android installation or prototype work in this phase.
+
+### 1. Inspection and design
+
+Review SPEC, both UI references, current source, schema, security, deployment and tests. Identify existing UUIDs, dependencies, embedded rows, mutation paths and API coupling. Deliver these three design documents. Accept when isolation, integrity risks, platform choices, MVP boundaries and migration gates are explicit.
+
+### 2. Development isolation and baseline
+
+- Create the standalone project, ignored local environment, tracked example, Git exclusions, Vite isolation and documented commands. Leave `compose.yaml` and backend code unchanged.
+- Run Python and TypeScript tests, Ruff, ESLint, TypeScript and a production frontend build. Build and start only the checked development service.
+- Verify the served application, sole volume, project label and loopback mapping. Use Vite to create a synthetic subject, component, paper and draft, complete the attempt, reject a stale update, compare direct and proxied snapshots and restart the development service. Compare the entire state again and remove only the test's own records through normal confirmed operations.
+- Accept when checks pass, port 8081 serves the isolated application, saves survive restart and development traffic has no fallback to production. Report files, runtime evidence, warnings and outstanding work. Stop before Phase 3.
+
+### 3. Feasibility and storage decision gate
+
+After approval, verify the EndeavourOS toolchain and use a DEV-only APK in the existing repository. Package local assets and test airplane-mode launch, SQLite feature compatibility, atomic rollback, reopen after process death and serialized native access without the WebView. Check app ID, visible DEV indicator and independent storage. Compare a maintained integration against the narrow native bridge criteria in the architecture. Record evidence and choose a supported path before implementing the repository. If neither works, pause for design review. WorkManager is deferred.
+
+### 4. Shared repository and browser parity
+
+Introduce typed repositories, change subscription, platform file services and shared calculations. Replace direct API calls and links in screens. Keep the HTTP adapter compatible. Test all six sections, imports, previews, PDFs, draft guards, thresholds and analytics through the adapter. Accept when screens no longer construct backend URLs and desktop behaviour and tests remain intact.
+
+### 5. Migration and laptop journaling
+
+Implement ordered migrations, immutable journal, record versions, tombstones, operation receipts and transaction-aware mutation services. Exercise every write path including imports, Cambridge caching and cascades. Require version 1 migration equivalence, repeat initialization, deliberate failure rollback and verified recovery. No changes to production.
+
+### 6. Independently usable Android tracker
+
+Implement selected native storage, local validation, outbox, generation notifications, safe draft persistence, settings and recovery export. Test airplane-mode CRUD, paper deletion previews, quick/detailed/partial marking, retakes, mistake resolution, exams, manual and imported thresholds, N/A, topics, charts and backup recovery. Kill and restart after saves. Verify resume refreshes missed changes and preserves active forms. Accept when saved work and pending operations survive without the laptop.
+
+### 7. Manual pairing and bootstrap
+
+Use an independently approved private test route with no changes to existing Serve routes. Implement short-lived manual pairing, device revocation, deployment and dataset checks, Keystore protection and staged snapshot activation. Test expired and reused codes, wrong environment, wrong dataset, revoked devices, inaccessible legacy routes, interrupted bootstrap and a populated phone. Require complete metadata, no bulk bytes and unchanged prior data on failure.
+
+### 8. Manual two-way sync and conflict preservation
+
+Implement Sync now, replayable push, paginated pull, revision checks, atomic groups, dependency handling and basic conflict review. Run every [mandatory protocol scenario](sync-protocol.md#mandatory-protocol-tests), including in-flight successor edits, self-echoes, parent deletion, resolution races and acknowledgement crashes. Require convergence after review, no duplicate attempts and no lost conflicting versions.
+
+### 9. Individual offline files
+
+Support individual downloads, verification, private storage, safe opening, upload of phone additions, retry, storage reporting and local removal. Test question papers, mark schemes and completed work offline. Verify interrupted, corrupt, duplicate and low-space transfers preserve originals and shared files. Metadata sync alone downloads zero PDFs.
+
+### 10. Foreground automatic sync
+
+Trigger the same serialized runner at startup, resume, foreground reconnection and after debounced local changes. Expose pending count, conflicts, last success, offline status and immediate manual retry. Test offline weeks, laptop restarts, network flapping, repeated triggers and interrupted app execution. Require a fresh React snapshot on resume even without a notification. Background scheduling is outside the MVP.
+
+### 11. Mobile refinement and regression
+
+Verify all sections at 360, 390, 412, 768 and 1440 CSS pixels and on a physical device. Check keyboard, touch, Android Back, safe areas, chart readability, reduced motion, DEV visibility, download and conflict workflows. Compare desktop and mobile screenshots with both references. Preserve functionality, local assets and visual identity.
+
+### 12. Recovery and release readiness
+
+Rehearse the recovery procedures below, test a signed APK upgrade with the same application ID and key, and verify data retention and device isolation. Document installation, shutdown, update, troubleshooting, signing-key custody and recovery. Require a physical-device acceptance pass and a separately approved release-signing strategy. Production rollout, production backups and any change to existing remote access require separate authorization.
+
+**After MVP reliability is demonstrated**, separately scope QR pairing, advanced manual merging, populated-phone import, multi-device support and WorkManager. Reuse the protocol, generation tracking and headless native access. Do not require those features for MVP acceptance.
+
+## Backup, migration and rollback runbook
+
+These procedures apply to isolated fixtures during development. Any future real-data operation requires explicit authorization and a maintenance window.
+
+### Establish recovery points
+
+1. Pause sync and writes. Record application revision, schema version, environment, dataset and epoch. Export a full JSON backup from Settings. CSV omits files and cannot recover a complete workspace.
+2. Make an independent consistent physical backup using SQLite's backup API under a write freeze. Include referenced attachment files and existing recovery archives. Never copy just a live SQLite main file while journals may be active.
+3. Save a manifest of file SHA-256 values, per-table counts, UUID sets, canonical document hashes and relationships. Keep private snapshots outside Git with restricted access. Confirm sufficient free space for both backups and staging.
+4. Verify each recovery path in an empty isolated destination. Run `PRAGMA integrity_check` (expect `ok`) and `PRAGMA foreign_key_check` (expect no rows). Verify attachment digests, embedded topic links, row order, marks, completion dates, drafts, thresholds, retakes and computed analytics against the manifest. Do not migrate if validation fails.
+
+### Upgrade v1 to v2
+
+- Open with foreign keys enabled. Check `PRAGMA user_version` and reject unknown newer versions. Perform schema creation, metadata backfill and version update in one transaction. Run foreign key and consistency checks before committing.
+- Preserve domain documents and UUIDs. Do not reseed existing databases. Initialize dataset identity and epoch, revision 1 for every live record and a consistent parent-first baseline journal with a high-water cursor. Never fabricate historical deletions.
+- Compare the manifest, integrity checks and representative grading and analytics after reopening. Re-run initialization to prove idempotence. Inject failures at each milestone and verify v1 remains usable on rollback.
+
+### Restore and rollback
+
+- Preserve legacy `cie-backup-v1` import. Validate format, record types, IDs, parent links, file sizes, signatures and hashes before activation. Preview changes and require explicit confirmation. Keep an automatic pre-restore backup. Stage files and database away from active data and switch only after complete verification.
+- Future portable exports contain study data and included files. Laptop recovery includes journal and sync state. Android recovery includes pending operations, base versions, conflicts, interrupted transfer state and available files, with a list of undownloaded PDFs. Exclude reusable tokens, private signing keys and device credentials. Use bounded streaming archives for large datasets.
+- On upgrade failure stop sync, preserve the failed database, files and newer edits separately, and open a verified pre-upgrade snapshot with the matching previous application version in isolated recovery storage. Verify before activation. Do not downgrade in place or discard edits made after backup.
+- A full laptop restore or history rewind requires a fresh epoch before reconnecting. Revoke obsolete pairing credentials. A legacy server without epoch support must stay disconnected from sync. Phones detecting a mismatch freeze ordinary replay, preserve a recovery export and stage a fresh snapshot separately. Review unmatched work before accepting replacement. During the MVP block automatic populated-phone merges and leave divergent data recoverable for explicit reconciliation.
+
+## Verification commands and release criteria
+
+Run from the repository root using temporary databases. The frontend build runs TypeScript checking before Vite.
+
+```sh
+.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/ruff check backend tests
+npm test
+npm run lint
+npm run build
+```
+
+Only after the Android project is approved and present, run `npm run build` and `npx cap sync android`, then from `android/` run `./gradlew testDebugUnitTest lintDebug assembleDebug` and `./gradlew connectedDebugAndroidTest` on an emulator or test device.
+
+Keep shared contract fixtures for validation, grading boundaries, missing or mismatched thresholds, topic aggregation, retakes, CSV, backup fidelity and corrupt input. Exercise transaction interruption, full-disk conditions and repeat delivery against isolated replicas. Report executed checks, skipped device tests and limitations separately. No production deployment until backup restore, rollback, migration equivalence, sync recovery, private access controls and device upgrades have all been demonstrated and approved.

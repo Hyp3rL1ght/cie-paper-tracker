@@ -13,6 +13,22 @@ __pycache__/
 .env
 .env.*
 !.env.example
+!.env.android-dev.example
+
+# Android build outputs, machine settings and signing material
+android/**/build/
+android/**/.gradle/
+android/**/.kotlin/
+android/**/.cxx/
+android/**/local.properties
+android/**/key.properties
+android/**/keystore.properties
+android/**/signing.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
 
 # Personal data
 data/
