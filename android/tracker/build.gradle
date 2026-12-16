@@ -1,0 +1,14 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    api("com.google.code.gson:gson:2.11.0") { transitive = false }
+    compileOnly "androidx.sqlite:sqlite-bundled-jvm:$sqliteVersion"
+    testImplementation "androidx.sqlite:sqlite-bundled-jvm:$sqliteVersion"
+    testImplementation "junit:junit:$junitVersion"
+}
+
+test {
+    systemProperty 'tracker.classpath', sourceSets.test.runtimeClasspath.asPath
+}

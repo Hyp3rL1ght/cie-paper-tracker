@@ -1,3 +1,4 @@
+import { LocalTransfer } from "./LocalTransfer";
 import { useServices } from "./Services";
 import type { ImportFormat } from "./repository";
 import { AutomaticThresholdSetting } from "./ThresholdLookup";
@@ -99,6 +100,8 @@ export function Editor({
   done?: (uid: string) => void;
   defaults?: { paper: string; source?: string };
 }) {
+  const { local } = useServices();
+  const stale = local && item && local.changed(item,d[k].find(x=>x.id===item.id));
   const prev: Record<string, unknown> = Object.fromEntries(
       Object.entries(item || defaults || {}),
     ),
@@ -171,6 +174,7 @@ export function Editor({
       uid = item?.id || id();
     try {
       let data: Entity;
+      let componentToAdd: DB["components"][number] | undefined;
       switch (k) {
         case "subjects":
           data = { id: uid, name: f.name, code: f.code };
@@ -208,13 +212,13 @@ export function Editor({
               throw Error("This variant already exists with a different stage");
             component = match?.id || id();
             if (!match)
-              await save("components", {
+              componentToAdd = {
                 id: component,
                 name: f.name,
                 variant: f.variant,
                 subject: sub,
                 stage: f.stage,
-              });
+              };
           }
           data = {
             id: uid,
@@ -240,7 +244,12 @@ export function Editor({
           };
           break;
       }
-      await save(k, data, item || null);
+      if (componentToAdd && local) {
+        await local.saveWithComponent(componentToAdd, data, item || null);
+      } else {
+        if (componentToAdd) await save("components", componentToAdd);
+        await save(k, data, item || null);
+      }
       close();
       done?.(uid);
     } catch (err) {
@@ -354,6 +363,7 @@ export function Editor({
             </label>
           </>
         )}
+        {stale && <p role="alert">This record changed or was deleted. Review your changes and reopen the current record.</p>}
         {err && <p role="alert">{err}</p>}
         <button className="primary" disabled={busy}>
           {busy ? "Saving…" : "Save " + singular[k]}
@@ -363,6 +373,10 @@ export function Editor({
   );
 }
 function Transfer() {
+  const { local } = useServices();
+  return local ? <LocalTransfer files={local} /> : <BrowserTransfer />;
+}
+function BrowserTransfer() {
   const { transfer } = useServices();
   const [fmt, F] = useState<ImportFormat>("csv"),
     [file, S] = useState<File | null>(null),

@@ -20,7 +20,7 @@ Use the explicit project, file and environment flags in the README. Before start
 
 ## Independently testable phases
 
-Phases 2–4 passed manual verification. The [DEV prototype](android-prototype.md) remains read-only. Phase 5 uses only disposable databases. Stop for review before Phase 6.
+Phases 1–5 are complete. The [read-only prototype](android-prototype.md) is historical. Phase 6 has a [standalone DEV build and physical checklist](android-standalone.md). Stop for review before Phase 7.
 
 ### 1. Inspection and design
 
@@ -52,6 +52,8 @@ See the [Phase 5 implementation and recovery procedure](laptop-journal.md). Keep
 ### 6. Independently usable Android tracker
 
 Implement selected native storage, local validation, outbox, generation notifications, safe draft persistence, settings, local record CSV transfer, threshold CSV import and JSON backup/restore. Defer Android PDF workflows to Phase 9. Preserve all desktop file workflows. Test airplane-mode CRUD, paper deletion previews, quick/detailed/partial marking, retakes, mistake resolution, exams, manual and imported thresholds, N/A, topics, charts and backup recovery. Kill and restart after saves. Verify resume refreshes missed changes and preserves active forms. Accept when saved work and pending operations survive without the laptop.
+
+Android CSV imports reject the entire file when any row matches a local tombstone. Keep portable study JSON and full Android recovery separate. Verify a full private recovery point before activating either replacement.
 
 ### 7. Manual pairing and bootstrap
 

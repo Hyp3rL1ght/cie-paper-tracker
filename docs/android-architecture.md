@@ -62,7 +62,11 @@ The tracker in `createHttpServices()` retains the existing browser API. A future
 
 Reuse Overview, UI controls, SVG art, types, grading, topic aggregation, statistics and chart calculations. Adapt Mark, Papers, PaperDeletion, Catalog, ThresholdLookup and routing to these interfaces. Share validation fixtures between TypeScript, Android and Pydantic. The laptop validates every incoming mutation. Keep grading formulas in TypeScript. Preserve blank versus zero, partial coverage, drafts, retakes, local dates, verified exact variant and raw maximum checks, topical practice rules and N/A for missing thresholds.
 
-### Future Android local saves and React refresh
+### Phase 6 Android local saves and React refresh
+
+The [standalone Android repository](android-standalone.md) implements the shared tracker contract through a typed Capacitor plugin and the JVM-testable Java tracker module. Android supplies optional local file and compound save capabilities. Desktop retains the HTTP adapter. The Phase 3 diagnostic panel has been retired. The Android app has no network permission.
+
+The pending outbox is the local operation history. Record revisions and tombstones reside in sync_records. Unpaired base revisions remain zero. A separate activation UUID fences writes across restore, even when record IDs, generations and documents would otherwise match. A workspace replacement retires the adapter and reloads the application. Phase 6 supports local saves and resume refresh. Remote acknowledgement, background work and PDF features below remain future design requirements.
 
 - Commit each local mutation and its outbox change together. Show “Saved on this device” only after commit. Report remote acknowledgement separately. Preserve failed edits for retry.
 - Keep draft saves prompt. Flush pending edits on navigation and pause where possible. The current browser debounce of 450 ms and unload handler alone cannot protect against Android process death. Test killing the app immediately after a confirmed save.

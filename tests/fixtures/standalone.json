@@ -1,0 +1,125 @@
+{
+  "format": "cie-backup-v1",
+  "tables": {
+    "subjects": [
+      {
+        "id": "34026cee-c942-4c58-bcaf-b7a080f73126",
+        "code": "TEST",
+        "name": "Test \"topic\", \u03b1"
+      }
+    ],
+    "components": [
+      {
+        "id": "c14ee674-03b7-41de-af76-51568a8bc624",
+        "subject": "34026cee-c942-4c58-bcaf-b7a080f73126",
+        "name": "1",
+        "variant": "2",
+        "stage": "AS"
+      }
+    ],
+    "topics": [
+      {
+        "id": "9996691a-b337-4913-91c9-1a6746573a61",
+        "subject": "34026cee-c942-4c58-bcaf-b7a080f73126",
+        "name": "Units",
+        "version": "fixture"
+      }
+    ],
+    "exams": [
+      {
+        "id": "0e2f2dd0-4eaf-4377-b92f-af339e13eaaf",
+        "subject": "34026cee-c942-4c58-bcaf-b7a080f73126",
+        "name": "Exam",
+        "day": "2027-06-02"
+      }
+    ],
+    "papers": [
+      {
+        "id": "b86aaa4b-6ad2-4dc8-93d7-c04f594340b8",
+        "component": "c14ee674-03b7-41de-af76-51568a8bc624",
+        "year": 2025,
+        "session": "May/Jun"
+      }
+    ],
+    "thresholds": [
+      {
+        "id": "cf34688a-f8e7-4c47-8fc4-5e51ada693ac",
+        "paper": "b86aaa4b-6ad2-4dc8-93d7-c04f594340b8",
+        "maximum": 10,
+        "source": "Synthetic",
+        "provenance": "test",
+        "verified": true,
+        "bounds": {
+          "A": 8,
+          "E": 4
+        }
+      }
+    ],
+    "attempts": [
+      {
+        "id": "403a1614-5f41-4199-b3d2-7dedf7d96466",
+        "paper": "b86aaa4b-6ad2-4dc8-93d7-c04f594340b8",
+        "kind": "Full paper",
+        "day": "2026-06-01",
+        "day_override": false,
+        "mode": "Quick",
+        "status": "Completed",
+        "earned": 8,
+        "maximum": 10,
+        "rows": [],
+        "notes": "draft\ntext",
+        "duration": null
+      },
+      {
+        "id": "4b6701e6-b70a-4233-9235-9aeca379b387",
+        "paper": "b86aaa4b-6ad2-4dc8-93d7-c04f594340b8",
+        "kind": "Full paper",
+        "day": "2026-06-01",
+        "day_override": false,
+        "mode": "Partial",
+        "status": "Completed",
+        "earned": 4,
+        "maximum": 10,
+        "rows": [
+          {
+            "label": "1",
+            "earned": 0,
+            "maximum": 2,
+            "topic": "9996691a-b337-4913-91c9-1a6746573a61",
+            "note": "check",
+            "category": null,
+            "resolved": false
+          }
+        ],
+        "notes": "draft\ntext",
+        "duration": null
+      },
+      {
+        "id": "8aceb718-a92b-4203-980f-495e52ec8499",
+        "paper": "b86aaa4b-6ad2-4dc8-93d7-c04f594340b8",
+        "kind": "Full paper",
+        "day": "2026-06-01",
+        "day_override": false,
+        "mode": "Detailed",
+        "status": "Draft",
+        "earned": null,
+        "maximum": null,
+        "rows": [
+          {
+            "label": "1",
+            "earned": null,
+            "maximum": 2,
+            "topic": "9996691a-b337-4913-91c9-1a6746573a61",
+            "note": "check",
+            "category": null,
+            "resolved": false
+          }
+        ],
+        "notes": "draft\ntext",
+        "duration": null
+      }
+    ],
+    "attachments": []
+  },
+  "files": {}
+}

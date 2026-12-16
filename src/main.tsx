@@ -31,14 +31,14 @@ import { Settings } from "./Catalog";
 import { Papers } from "./Papers";
 import { MarkPage } from "./Mark";
 import "./style.css";
-// Phase 3 packages a read-only preview. Never request a laptop workspace.
-const prototype = import.meta.env.MODE === "android";
-const setDrawerOpen = prototype
+
+const android = import.meta.env.MODE === "android";
+const setDrawerOpen = android
   ? import("@capacitor/core").then(({ registerPlugin }) => {
       const drawer = registerPlugin<{
-        setOpen(options: { open: boolean }): Promise<void>;
+        setOpen(options: { open: boolean; editing: boolean }): Promise<void>;
       }>("NavigationDrawer");
-      return (open: boolean) => drawer.setOpen({ open });
+      return (open: boolean, editing: boolean) => drawer.setOpen({ open, editing });
     })
   : null;
 const pages = [
@@ -49,12 +49,10 @@ const pages = [
   ["Analytics", ChartNoAxesColumnIncreasing],
   ["Settings", Cog],
 ] as const;
-const nav = prototype
-  ? pages.filter(([name]) => ["Dashboard", "Topics", "Analytics"].includes(name))
-  : pages;
+const nav = pages;
 const descriptions: Record<string, string> = {
   Dashboard: "Completed full papers, including retakes.",
-  Papers: "Your past papers, attempts and supporting documents.",
+  Papers: android ? "Your past papers and attempts." : "Your past papers, attempts and supporting documents.",
   "Mark paper": "Record marks and reflect on your practice.",
   Topics: "Review tagged questions and find your revision priorities.",
   Analytics: "Explore your results across papers and retakes.",
@@ -68,9 +66,8 @@ function route() {
   );
 }
 function App() {
-  const services = useContext(ServiceContext);
+  const services = useContext(ServiceContext)!;
   const [readError, setReadError] = useState("");
-  const [probe, setProbe] = useState("");
   const [d, D] = useState<DB | null>(null),
     [page, P] = useState<string>(route),
     [selected, A] = useState<Attempt | null>(null),
@@ -80,7 +77,7 @@ function App() {
   const blocker = useRef<(() => Promise<boolean>) | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    void setDrawerOpen?.then((setOpen) => setOpen(open));
+    void setDrawerOpen?.then((setOpen) => setOpen(open, !!selected));
     if (!open) return;
     const mobile = window.matchMedia("(max-width: 760px)");
     const close = () => O(false);
@@ -95,44 +92,14 @@ function App() {
       window.removeEventListener("drawerBack", close);
       window.removeEventListener("keydown", escape);
     };
-  }, [open]);
+  }, [open, selected]);
   useEffect(() => {
     L(true);
-    if (services) {
-      const workspace = observeWorkspace(services.tracker, D, (error) => {
-        setReadError(error?.message || "");
-        L(false);
-      });
-      return workspace.dispose;
-    }
-    async function checkStorage() {
-      try {
-        const { registerPlugin } = await import("@capacitor/core");
-        const storage = registerPlugin<{
-          check(): Promise<{ version: string; count: number; marker: string }>;
-        }>("StorageProbe");
-        const { version, count, marker } = await storage.check();
-        setProbe(
-          `SQLite ${version} passed · Check ${count} · Store ${marker.slice(0, 8)}`,
-        );
-        D({
-          subjects: [],
-          components: [],
-          topics: [],
-          exams: [],
-          papers: [],
-          attempts: [],
-          thresholds: [],
-          attachments: [],
-        });
-        setReadError("");
-      } catch (error) {
-        setReadError((error as Error).message);
-      } finally {
-        L(false);
-      }
-    }
-    void checkStorage();
+    const workspace = observeWorkspace(services.tracker, D, (error) => {
+      setReadError(error?.message || "");
+      L(false);
+    });
+    return workspace.dispose;
   }, [services, retry]);
   useEffect(() => {
     async function moved() {
@@ -144,9 +111,16 @@ function App() {
       P(route());
       O(false);
     }
+    function markBack() {
+      if (selected && !open) history.back();
+    }
+    window.addEventListener("markBack", markBack);
     window.addEventListener("popstate", moved);
-    return () => window.removeEventListener("popstate", moved);
-  }, []);
+    return () => {
+      window.removeEventListener("markBack", markBack);
+      window.removeEventListener("popstate", moved);
+    };
+  }, [selected, open]);
   function move(s: string) {
     history.pushState(null, "", "#" + s.toLowerCase().replace(" ", "-"));
     P(s);
@@ -164,14 +138,15 @@ function App() {
   }
   const save: Save = async (k, r, previous) => {
     try {
-      if (!services) throw Error("This workspace is read-only");
       const base = previous === undefined
         ? d?.[k].find((x) => x.id === r.id) || null
         : previous;
       await services.tracker.saveRecord(k, r, base);
       E("");
     } catch (e) {
-      E((e as Error).message);
+      // Android draft errors already appear in the editor's status area.
+      if (!(services.local && k === "attempts" && (r as Attempt).status === "Draft"))
+        E((e as Error).message);
       throw e;
     }
   };
@@ -183,7 +158,6 @@ function App() {
     )
       return;
     try {
-      if (!services) throw Error("This workspace is read-only");
       if (k === "papers") throw Error("Review paper deletion first");
       if (k === "attachments") await services.attachments.remove(r.id);
       else await services.tracker.deleteRecord(k, r.id);
@@ -205,7 +179,7 @@ function App() {
       <aside id="workspace-drawer" className={open ? "open" : ""}>
         <div className="brand">
           CIE Tracker
-          <small>{prototype ? "DEV · Offline preview" : "Past paper journal"}</small>
+          <small>{android ? "DEV · Offline tracker" : "Past paper journal"}</small>
         </div>
         <nav aria-label="Workspace">
           {nav.map(([n, I]) => (
@@ -244,7 +218,7 @@ function App() {
               <Menu />
             </button>
             <PanelLeft size={16} className="desktop" />
-            {prototype ? (
+            {android ? (
               <strong className="devBadge">DEV</strong>
             ) : (
               <span>Workspace</span>
@@ -287,20 +261,13 @@ function App() {
               </button>
             </div>
           )}
-          {prototype && (
-            <section className="panel" role="status">
-              <h2>Offline storage check</h2>
-              <p>{probe || (readError ? "Native check failed" : "Checking native SQLite…")}</p>
-              <p>Read-only preview. No study records, laptop connection or sync.</p>
-            </section>
-          )}
           {!d ? (
             <section className="panel">
               {loading ? (
                 "Opening local workspace…"
               ) : (
                 <button onClick={() => setRetry(retry + 1)}>
-                  {prototype ? "Retry storage check" : "Retry loading workspace"}
+                  Retry loading workspace
                 </button>
               )}
             </section>
@@ -311,7 +278,7 @@ function App() {
                   key={page}
                   d={d}
                   page={page}
-                  go={prototype ? undefined : go}
+                  go={go}
                   edit={edit}
                   save={save}
                 />
@@ -340,10 +307,18 @@ function App() {
       </main>
     </div>
   );
-  return services ? <ThresholdProvider>{content}</ThresholdProvider> : content;
+  return <ThresholdProvider>{content}</ThresholdProvider>;
 }
-createRoot(document.getElementById("root")!).render(
-  <ServiceContext.Provider value={prototype ? null : createHttpServices()}>
-    <App />
-  </ServiceContext.Provider>,
-);
+const root = createRoot(document.getElementById("root")!);
+async function start() {
+  if (!android) return createHttpServices();
+  const {registerPlugin} = await import("@capacitor/core");
+  const {createAndroidServices} = await import("./android");
+  return createAndroidServices(registerPlugin("Tracker"), () => {
+    root.unmount();
+    location.reload();
+  });
+}
+void start().then(services => root.render(
+  <ServiceContext.Provider value={services}><App /></ServiceContext.Provider>
+)).catch(() => root.render(<button onClick={() => location.reload()}>Retry opening workspace</button>));

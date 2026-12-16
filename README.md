@@ -2,6 +2,10 @@
 
 A single-user, offline study journal for Cambridge International AS and A-level past papers. The six pages cover the dashboard, paper library, marking, topics, analytics and settings. All study records and PDFs stay on your machine.
 
+## Phase 6 · standalone Android DEV
+
+Use the [standalone tracker guide](docs/android-standalone.md) for the DEV APK, installation, offline use, automated tests, CSV transfer, portable JSON and full Android recovery. The phone needs no laptop service. Use synthetic data only. Leave production and the original DEV database untouched. Physical verification passed on the Motorola Edge 60 Fusion. Phase 6 awaits review.
+
 ## Phase 5 · disposable laptop databases
 
 Use the [Phase 5 startup, backup and recovery guide](docs/laptop-journal.md) for this checkout. Run v2 only on disposable test storage. **Keep the original DEV container and volume on v1.** The older Compose and Phase 4 commands below document the existing environment. Do not run its build, update or write tests during Phase 5.

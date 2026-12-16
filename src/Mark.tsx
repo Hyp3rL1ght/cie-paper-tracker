@@ -1,3 +1,4 @@
+import { useServices } from "./Services";
 import { ThresholdLookup } from "./ThresholdLookup";
 import { useEffect, useRef, useState } from "react";
 import { Check, Plus, Trash2, Save as Disk, PencilLine } from "lucide-react";
@@ -123,6 +124,8 @@ function MarkForm({
   finish: () => void;
   guard: (fn: (() => Promise<boolean>) | null) => void;
 }) {
+  const { local } = useServices();
+  const completing = useRef(false);
   const [a, A] = useState(initial),
     [status, S] = useState(
       initial.status === "Draft" ? "Draft ready" : "Completed",
@@ -134,15 +137,23 @@ function MarkForm({
     ),
     queue = useRef(Promise.resolve()),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Compare against the submitted revision as soon as the adapter acknowledges
+  // it, including renders between publication and the save promise settling.
+  const [submitting, setSubmitting] = useState<Attempt | null>(null);
   const persist = (next: Attempt) => {
     queue.current = queue.current
       .catch(() => {})
       .then(async () => {
         if (saved.current === next) return;
-        await save("attempts", next, saved.current);
-        saved.current = next;
+        if (local) setSubmitting(next);
+        try {
+          await save("attempts", next, saved.current);
+          saved.current = next;
+        } finally {
+          if (local) setSubmitting(null);
+        }
         if (latest.current === next)
-          S(next.status === "Draft" ? "Draft saved" : "Saved");
+          S(local ? "Saved on this device" : next.status === "Draft" ? "Draft saved" : "Saved");
       });
     return queue.current;
   };
@@ -157,12 +168,13 @@ function MarkForm({
     S(next.status === "Draft" ? "Saving draft…" : "Unsaved changes");
     if (next.status === "Draft")
       timer.current = setTimeout(
-        () => void persist(next).catch((e) => S(e.message)),
-        450,
+        () => void persist(next).catch((e) => S(local ? "Save failed — retry. " + e.message : e.message)),
+        local ? 150 : 450,
       );
   }
   useEffect(() => {
     guard(async () => {
+      if (completing.current) return false;
       cancel();
       if (
         latest.current.status === "Completed" &&
@@ -185,8 +197,15 @@ function MarkForm({
         e.returnValue = "";
       }
     }
+    function flush() {
+      if (completing.current || latest.current.status !== "Draft" || latest.current === saved.current) return;
+      cancel();
+      void persist(latest.current).catch(e => S("Save failed — retry. " + e.message));
+    }
+    if (local) window.addEventListener("trackerPause", flush);
     window.addEventListener("beforeunload", unload);
     return () => {
+      window.removeEventListener("trackerPause", flush);
       guard(null);
       cancel();
       window.removeEventListener("beforeunload", unload);
@@ -199,6 +218,7 @@ function MarkForm({
       if (!field.reportValidity()) return;
     }
     cancel();
+    completing.current = true;
     B(true);
     try {
       const next = {
@@ -213,6 +233,7 @@ function MarkForm({
     } catch (e) {
       S((e as Error).message);
     } finally {
+      completing.current = false;
       B(false);
     }
   }
@@ -220,8 +241,11 @@ function MarkForm({
     details = p && info(d, p),
     r = result(a, d),
     covered = a.rows.reduce((n, r) => n + (r.maximum || 0), 0);
+  const current = d.attempts.find((x) => x.id === a.id);
+  const stale = local && saved.current && local.changed(saved.current, current) &&
+    (!submitting || local.changed(submitting, current));
   function row(i: number, patch: Partial<Row>) {
-    update({ rows: a.rows.map((r, j) => (i === j ? { ...r, ...patch } : r)) });
+    update({ rows: latest.current.rows.map((r, j) => (i === j ? { ...r, ...patch } : r)) });
   }
   function num(
     label: string,
@@ -248,8 +272,9 @@ function MarkForm({
   }
   return (
     <fieldset disabled={busy} className="mark">
+      {stale && <p role="alert" className="error">This attempt changed or was deleted. Your edits are still here. Review the current record in Papers before continuing.</p>}
       <section className="panel">
-        <div className="split">
+        <div className={local ? "deviceMarkHeading" : "split"}>
           <h2>{details?.title ?? "Paper no longer available"}</h2>
           <small role="status">{status}</small>
         </div>

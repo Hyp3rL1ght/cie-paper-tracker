@@ -36,7 +36,7 @@ export function Papers({
   remove: Remove;
   edit: (a: Attempt) => void;
 }) {
-  const { attachments } = useServices();
+  const { attachments, local } = useServices();
   const [q, Q] = useState(""),
     [filters, F] = useState<Record<string, string>>({}),
     [detail, D] = useState(""),
@@ -277,6 +277,7 @@ export function Papers({
             {!d.attempts.some((a) => a.paper === detail) && (
               <p className="sub">No attempts recorded.</p>
             )}
+            {!local && <>
             <h3>
               <Paperclip size={16} />
               Local PDFs
@@ -321,6 +322,7 @@ export function Papers({
               }}
             />
             <output>{msg}</output>
+            </>}
           </div>
         </Modal>
       )}

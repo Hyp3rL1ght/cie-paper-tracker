@@ -1027,3 +1027,13 @@ select {
 .danger:hover {
   background: #693747;
 }
+
+/* Keep the title width and the input positions independent of save feedback. */
+.deviceMarkHeading small {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.4;
+  height: 2.8em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

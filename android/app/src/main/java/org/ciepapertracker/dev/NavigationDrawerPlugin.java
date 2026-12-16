@@ -6,14 +6,14 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/** Leave normal Android Back behavior untouched while the drawer is closed. */
+/** Keep Back inside an open drawer or the guarded marking session. */
 @CapacitorPlugin(name = "NavigationDrawer")
 public class NavigationDrawerPlugin extends Plugin {
+    private boolean drawer;
     private final OnBackPressedCallback back = new OnBackPressedCallback(false) {
         @Override
         public void handleOnBackPressed() {
-            setEnabled(false);
-            getBridge().triggerWindowJSEvent("drawerBack");
+            getBridge().triggerWindowJSEvent(drawer ? "drawerBack" : "markBack");
         }
     };
 
@@ -26,7 +26,8 @@ public class NavigationDrawerPlugin extends Plugin {
     public void setOpen(PluginCall call) {
         boolean open = call.getBoolean("open", false);
         getActivity().runOnUiThread(() -> {
-            back.setEnabled(open);
+            drawer = open;
+            back.setEnabled(open || call.getBoolean("editing", false));
             call.resolve();
         });
     }

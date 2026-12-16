@@ -63,11 +63,32 @@ export interface ThresholdService {
   lookup(paper: string): Promise<Lookup>;
 }
 
+export interface LocalFiles {
+  cancel(): Promise<void>;
+  saveWithComponent(component: DB["components"][number], paper: Entity, previous: Entity|null): Promise<void>;
+  changed(base: Entity, current?: Entity): boolean;
+  export(format: "csv" | "json" | "recovery"): Promise<void>;
+  preview(format: ImportFormat | "recovery", point?: string): Promise<{summary:string;token:string}>;
+  apply(token:string): Promise<void>;
+  points(): Promise<string[]>;
+}
+
 export interface Services {
+  local?: LocalFiles;
   tracker: TrackerRepository;
   attachments: AttachmentService;
   transfer: TransferService;
   thresholds: ThresholdService;
+}
+
+export function withSavedRecord(state: DB, table: Table, item: Entity): DB {
+  const rows = state[table];
+  return {
+    ...state,
+    [table]: rows.some((row) => row.id === item.id)
+      ? rows.map((row) => row.id === item.id ? item : row)
+      : [...rows, item],
+  };
 }
 
 // Subscribe before loading. A save during a pending read must not be undone
@@ -98,13 +119,7 @@ export function observeWorkspace(
   const unsubscribe = tracker.subscribe((change) => {
     if (change.type === "saved" && state) {
       const { table, item } = change;
-      const rows = state[table];
-      state = {
-        ...state,
-        [table]: rows.some((row) => row.id === item.id)
-          ? rows.map((row) => row.id === item.id ? item : row)
-          : [...rows, item],
-      };
+      state = withSavedRecord(state, table, item);
       render(state);
       if (!refreshing) return;
     }

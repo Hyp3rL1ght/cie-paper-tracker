@@ -69,6 +69,7 @@ export function ThresholdProvider({ children }: { children: ReactNode }) {
 
 export function AutomaticThresholdSetting() {
   const { enabled, setEnabled } = useContext(Context)!;
+  if (useServices().local) return <p className="sub">Enter verified boundaries manually or import threshold CSV in Backup &amp; data transfer.</p>;
   return (
     <div className="thresholdStatus">
       <label>
@@ -101,6 +102,7 @@ export function ThresholdLookup({
   review?: (source?: string) => void;
 }) {
   const { enabled, statuses, lookup } = useContext(Context)!;
+  const { local } = useServices();
   const lookupStatus = statuses[paper];
   const status = lookupStatus?.status;
   const busy = status === "loading";
@@ -138,7 +140,7 @@ export function ThresholdLookup({
         {message}
       </p>
       <div className="actions">
-        {!threshold && (
+        {!local && !threshold && (
           <button
             type="button"
             disabled={busy}
@@ -148,7 +150,7 @@ export function ThresholdLookup({
             {busy ? "Fetching…" : "Fetch Cambridge thresholds"}
           </button>
         )}
-        {officialSource && (
+        {!local && officialSource && (
           <a href={officialSource} target="_blank" rel="noreferrer">
             Open Cambridge source
           </a>
