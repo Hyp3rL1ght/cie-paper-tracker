@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import uuid4
 
-from . import store
+from . import journal, store
 
 HOST = "www.cambridgeinternational.org"
 ORIGIN = "https://" + HOST
@@ -268,6 +268,7 @@ def saved_threshold(db, paper):
 
 def fetch(paper):
     with store.database() as db:
+        workspace = journal.scope(db)
         identity = paper_identity(db, paper)
         if identity is None:
             return {"status": "missing"}
@@ -298,7 +299,7 @@ def fetch(paper):
     # Downloads never hold the SQLite write lock. Recheck the paper and manual
     # data before committing, including when another request fetched it first.
     with store.database() as db:
-        if paper_identity(db, paper) != identity:
+        if journal.scope(db) != workspace or paper_identity(db, paper) != identity:
             return {
                 "status": "changed",
                 "message": "The paper changed during retrieval. Reopen it to try again.",

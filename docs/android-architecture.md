@@ -12,11 +12,19 @@ Defer QR pairing, advanced field-level conflict editing, combining a populated p
 
 React 19, TypeScript, Vite 7, Tailwind, custom CSS, Recharts and Lucide provide six screens. The packaged desktop frontend is served by FastAPI under the same origin. A browser needs that local service, even when the laptop has no internet. Docker stores SQLite and PDF files under `/data`. Pydantic validates documents, Python manages imports and Cambridge lookup, and Poppler extracts threshold text.
 
-`src/main.tsx` loads `GET /api/state` into React state. It uses `PUT /api/records/{kind}/{id}` with `_previous` for optimistic updates and confirmed DELETE for simple removals. The fetch helper in `src/data.ts` sends `X-Tracker: local`. Paper deletion has a separate dependency preview and SHA-256 revision. Other direct HTTP dependencies include attachment links and uploads in Papers, import previews and export links in Catalog, and threshold requests in ThresholdLookup. Threshold lookup opt-in currently lives in browser local storage.
+### Phase 4 browser implementation
 
-### Storage today
+The desktop React root provides one stable set of services through `ServiceContext`. The Android build supplies no desktop services. Its existing native probe and empty snapshot are separate from the browser repository. An unavailable probe cannot fall back to a laptop request.
 
-`backend/store.py` initializes `tracker.sqlite3` at `PRAGMA user_version=1`, accepts version 1 and rejects other nonzero versions. There is no incremental migration runner yet. Tables store a UUID text primary key and validated JSON `doc`. Stored generated parent columns reference JSON-linked parents. Expression indexes enforce case-insensitive uniqueness.
+- `src/repository.ts` defines the platform contracts and the workspace observer. The observer subscribes before loading the initial snapshot. Saves publish the canonical returned document so routine draft autosaves need no second request. Deletes, uploads, applied imports and lookups returning stored thresholds request an authoritative snapshot. Preview requests and failed writes publish nothing.
+- `src/http.ts` implements the browser services. It owns same-origin API paths, `X-Tracker: local`, optimistic `_previous` writes, confirmed deletion, reviewed paper revisions, attachment and export URLs, raw file uploads and lookup opt-in storage. Native browser download links preserve streaming and server-provided filenames.
+- The observer ignores superseded reads and errors, repeats a pending read if a save intervenes, and unsubscribes on disposal. A save response that overlaps another published change triggers a fresh read to avoid overwriting newer data. A failed refresh leaves the current view available with a retry action. The marking form owns the active working copy, its original saved value and navigation guards.
+
+Notifications apply within one browser instance. Other tabs still rely on the desktop API's existing stale-write protections. There is no persistent change log, native repository or sync engine in Phase 4.
+
+### Phase 5 laptop storage
+
+The [Phase 5 migration runner and laptop journal](laptop-journal.md) upgrade disposable v1 copies to v2. Existing DEV remains v1. The four side tables store dataset identity, current revisions and tombstones, immutable changes and receipts. The original eight tables and browser document types remain unchanged. Tables store a UUID text primary key and validated JSON `doc`. Stored generated parent columns reference JSON-linked parents. Expression indexes enforce case-insensitive uniqueness.
 
 | Table | Parent | Additional uniqueness |
 | --- | --- | --- |
@@ -41,7 +49,7 @@ A PWA offers high UI reuse but less control over storage and later scheduled wor
 
 ## Shared application boundary
 
-Introduce a React provider for typed repositories. Keep the current DB snapshot and entity shapes. Hide all HTTP paths, native calls and file pickers behind adapters.
+Phase 4 supplies the browser contracts above. The following table describes the full target, including deferred capabilities. Keep the current DB snapshot and entity shapes. Hide all HTTP paths, native calls and file pickers behind adapters.
 
 | Contract | Operations |
 | --- | --- |
@@ -50,11 +58,11 @@ Introduce a React provider for typed repositories. Keep the current DB snapshot 
 | Threshold service | read cached data, enter or import locally, request lookup when available |
 | SyncService | pair, getStatus, syncNow, listConflicts, resolveConflict, subscribe to status |
 
-`HttpTrackerRepository` retains the existing browser API. `AndroidTrackerRepository` calls typed native operations. Do not expose arbitrary SQL, arbitrary file paths or arbitrary credential-bearing HTTP requests to the WebView. Keep sync metadata out of Pydantic domain documents. Protect generic deletes against stale state as part of later sync work.
+The tracker in `createHttpServices()` retains the existing browser API. A future Android repository will call typed native operations. Do not expose arbitrary SQL, arbitrary file paths or arbitrary credential-bearing HTTP requests to the WebView. Keep sync metadata out of Pydantic domain documents. Protect generic deletes against stale state as part of later sync work.
 
 Reuse Overview, UI controls, SVG art, types, grading, topic aggregation, statistics and chart calculations. Adapt Mark, Papers, PaperDeletion, Catalog, ThresholdLookup and routing to these interfaces. Share validation fixtures between TypeScript, Android and Pydantic. The laptop validates every incoming mutation. Keep grading formulas in TypeScript. Preserve blank versus zero, partial coverage, drafts, retakes, local dates, verified exact variant and raw maximum checks, topical practice rules and N/A for missing thresholds.
 
-### Local saves and React refresh
+### Future Android local saves and React refresh
 
 - Commit each local mutation and its outbox change together. Show “Saved on this device” only after commit. Report remote acknowledgement separately. Preserve failed edits for retry.
 - Keep draft saves prompt. Flush pending edits on navigation and pause where possible. The current browser debounce of 450 ms and unload handler alone cannot protect against Android process death. Test killing the app immediately after a confirmed save.

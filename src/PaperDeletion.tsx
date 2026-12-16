@@ -1,17 +1,8 @@
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { api } from "./data";
+import { useServices } from "./Services";
+import type { Impact } from "./repository";
 import { Modal } from "./ui";
-
-type Impact = {
-  revision: string;
-  completed: number;
-  drafts: number;
-  questions: number;
-  mistakes: number;
-  attachments: number;
-  thresholds: number;
-};
 
 export function PaperDeletion({
   paper,
@@ -24,6 +15,7 @@ export function PaperDeletion({
   close: () => void;
   deleted: () => void;
 }) {
+  const { tracker } = useServices();
   const [impact, setImpact] = useState<Impact>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
@@ -31,7 +23,7 @@ export function PaperDeletion({
 
   useEffect(() => {
     let obsolete = false;
-    void api("papers/" + paper + "/deletion").then(
+    void tracker.previewPaperDeletion(paper).then(
       (value: Impact) => {
         if (!obsolete) setImpact(value);
       },
@@ -42,19 +34,13 @@ export function PaperDeletion({
     return () => {
       obsolete = true;
     };
-  }, [paper, attempt]);
+  }, [tracker, paper, attempt]);
 
   async function remove() {
     if (!impact || busy) return;
     setBusy(true);
     try {
-      await api(
-        "papers/" +
-          paper +
-          "?" +
-          new URLSearchParams({ revision: impact.revision }),
-        { method: "DELETE" },
-      );
+      await tracker.deletePaper(paper, impact.revision);
     } catch (failure) {
       setError((failure as Error).message);
       setImpact(undefined);

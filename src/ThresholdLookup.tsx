@@ -8,41 +8,22 @@ import {
   type ReactNode,
 } from "react";
 import { Download } from "lucide-react";
-import { api, type Threshold } from "./data";
+import type { Threshold } from "./data";
+import type { Lookup } from "./repository";
+import { useServices } from "./Services";
 
-const preference = "cie-automatic-thresholds";
-type Lookup = {
-  status:
-    | "loading"
-    | "fetched"
-    | "cached"
-    | "existing"
-    | "review"
-    | "network"
-    | "unavailable"
-    | "changed";
-  message?: string;
-  source?: string;
-  threshold?: Threshold;
-};
+type LookupState = Lookup | { status: "loading"; message?: never; source?: never };
 const Context = createContext<{
   enabled: boolean;
   setEnabled: (enabled: boolean) => void;
-  statuses: Record<string, Lookup>;
+  statuses: Record<string, LookupState>;
   lookup: (paper: string, manual: boolean) => Promise<void>;
 } | null>(null);
 
-export function ThresholdProvider({
-  children,
-  onThreshold,
-}: {
-  children: ReactNode;
-  onThreshold: (threshold: Threshold) => void;
-}) {
-  const [enabled, setEnabled] = useState(
-    () => localStorage.getItem(preference) === "true",
-  );
-  const [statuses, setStatuses] = useState<Record<string, Lookup>>({});
+export function ThresholdProvider({ children }: { children: ReactNode }) {
+  const { thresholds } = useServices();
+  const [enabled, setEnabled] = useState(() => thresholds.automatic());
+  const [statuses, setStatuses] = useState<Record<string, LookupState>>({});
   const pending = useRef(new Set<string>());
   const attempted = useRef(new Set<string>());
 
@@ -55,23 +36,18 @@ export function ThresholdProvider({
         return;
       pending.current.add(paper);
       attempted.current.add(paper);
-      const update = (status: Lookup) =>
+      const update = (status: LookupState) =>
         setStatuses((previous) => ({ ...previous, [paper]: status }));
       update({ status: "loading" });
       try {
-        const outcome: Lookup = await api(
-          "papers/" + paper + "/thresholds/fetch",
-          { method: "POST" },
-        );
-        if (outcome.threshold) onThreshold(outcome.threshold);
-        update(outcome);
+        update(await thresholds.lookup(paper));
       } catch (error) {
         update({ status: "network", message: (error as Error).message });
       } finally {
         pending.current.delete(paper);
       }
     },
-    [onThreshold],
+    [thresholds],
   );
 
   return (
@@ -79,7 +55,7 @@ export function ThresholdProvider({
       value={{
         enabled,
         setEnabled(value) {
-          localStorage.setItem(preference, String(value));
+          thresholds.setAutomatic(value);
           setEnabled(value);
         },
         statuses,

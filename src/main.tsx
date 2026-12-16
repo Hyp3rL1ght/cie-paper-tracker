@@ -1,6 +1,9 @@
 /// <reference types="vite/client" />
+import { ServiceContext } from "./Services";
+import { createHttpServices } from "./http";
+import { observeWorkspace } from "./repository";
 import { ThresholdProvider } from "./ThresholdLookup";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   LayoutDashboard,
@@ -18,11 +21,9 @@ import {
 } from "lucide-react";
 import {
   type DB,
-  type Threshold,
   type Save,
   type Remove,
   type Attempt,
-  api,
 } from "./data";
 import { Sky, Cat } from "./Art";
 import { Overview } from "./Overview";
@@ -32,6 +33,14 @@ import { MarkPage } from "./Mark";
 import "./style.css";
 // Phase 3 packages a read-only preview. Never request a laptop workspace.
 const prototype = import.meta.env.MODE === "android";
+const setDrawerOpen = prototype
+  ? import("@capacitor/core").then(({ registerPlugin }) => {
+      const drawer = registerPlugin<{
+        setOpen(options: { open: boolean }): Promise<void>;
+      }>("NavigationDrawer");
+      return (open: boolean) => drawer.setOpen({ open });
+    })
+  : null;
 const pages = [
   ["Dashboard", LayoutDashboard],
   ["Papers", Files],
@@ -59,6 +68,8 @@ function route() {
   );
 }
 function App() {
+  const services = useContext(ServiceContext);
+  const [readError, setReadError] = useState("");
   const [probe, setProbe] = useState("");
   const [d, D] = useState<DB | null>(null),
     [page, P] = useState<string>(route),
@@ -67,10 +78,35 @@ function App() {
     [error, E] = useState(""),
     [loading, L] = useState(false);
   const blocker = useRef<(() => Promise<boolean>) | null>(null);
-  const reload = useCallback(async () => {
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    void setDrawerOpen?.then((setOpen) => setOpen(open));
+    if (!open) return;
+    const mobile = window.matchMedia("(max-width: 760px)");
+    const close = () => O(false);
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") close();
+    }
+    mobile.addEventListener("change", close);
+    window.addEventListener("drawerBack", close);
+    window.addEventListener("keydown", escape);
+    return () => {
+      mobile.removeEventListener("change", close);
+      window.removeEventListener("drawerBack", close);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  useEffect(() => {
     L(true);
-    try {
-      if (prototype) {
+    if (services) {
+      const workspace = observeWorkspace(services.tracker, D, (error) => {
+        setReadError(error?.message || "");
+        L(false);
+      });
+      return workspace.dispose;
+    }
+    async function checkStorage() {
+      try {
         const { registerPlugin } = await import("@capacitor/core");
         const storage = registerPlugin<{
           check(): Promise<{ version: string; count: number; marker: string }>;
@@ -89,20 +125,15 @@ function App() {
           thresholds: [],
           attachments: [],
         });
-      } else {
-        D(await api("state"));
+        setReadError("");
+      } catch (error) {
+        setReadError((error as Error).message);
+      } finally {
+        L(false);
       }
-      E("");
-    } catch (e) {
-      E((e as Error).message);
-      throw e;
-    } finally {
-      L(false);
     }
-  }, []);
-  useEffect(() => {
-    void reload().catch(() => {});
-  }, []);
+    void checkStorage();
+  }, [services, retry]);
   useEffect(() => {
     async function moved() {
       if (blocker.current && !(await blocker.current())) {
@@ -116,32 +147,6 @@ function App() {
     window.addEventListener("popstate", moved);
     return () => window.removeEventListener("popstate", moved);
   }, []);
-  const applyThreshold = useCallback((threshold: Threshold) => {
-    D((current) => {
-      if (
-        !current?.papers.some((paper) => paper.id === threshold.paper) ||
-        current.thresholds.some(
-          (existing) => existing.paper === threshold.paper,
-        )
-      )
-        return current;
-      return { ...current, thresholds: [...current.thresholds, threshold] };
-    });
-  }, []);
-  function paperDeleted(paper: string) {
-    D(
-      (current) =>
-        current && {
-          ...current,
-          papers: current.papers.filter((item) => item.id !== paper),
-          attempts: current.attempts.filter((item) => item.paper !== paper),
-          thresholds: current.thresholds.filter((item) => item.paper !== paper),
-          attachments: current.attachments.filter(
-            (item) => item.paper !== paper,
-          ),
-        },
-    );
-  }
   function move(s: string) {
     history.pushState(null, "", "#" + s.toLowerCase().replace(" ", "-"));
     P(s);
@@ -159,27 +164,11 @@ function App() {
   }
   const save: Save = async (k, r, previous) => {
     try {
-      const item = await api("records/" + k + "/" + r.id, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...r,
-          _previous:
-            previous === undefined
-              ? d?.[k].find((x) => x.id === r.id) || null
-              : previous,
-        }),
-      });
-      D((old) =>
-        old
-          ? {
-              ...old,
-              [k]: old[k].some((x) => x.id === r.id)
-                ? old[k].map((x) => (x.id === r.id ? item : x))
-                : [...old[k], item],
-            }
-          : old,
-      );
+      if (!services) throw Error("This workspace is read-only");
+      const base = previous === undefined
+        ? d?.[k].find((x) => x.id === r.id) || null
+        : previous;
+      await services.tracker.saveRecord(k, r, base);
       E("");
     } catch (e) {
       E((e as Error).message);
@@ -194,10 +183,10 @@ function App() {
     )
       return;
     try {
-      await api("records/" + k + "/" + r.id + "?confirm=true", {
-        method: "DELETE",
-      });
-      await reload();
+      if (!services) throw Error("This workspace is read-only");
+      if (k === "papers") throw Error("Review paper deletion first");
+      if (k === "attachments") await services.attachments.remove(r.id);
+      else await services.tracker.deleteRecord(k, r.id);
     } catch (e) {
       E((e as Error).message);
       alert((e as Error).message);
@@ -213,7 +202,7 @@ function App() {
           onClick={() => O(false)}
         />
       )}
-      <aside className={open ? "open" : ""}>
+      <aside id="workspace-drawer" className={open ? "open" : ""}>
         <div className="brand">
           CIE Tracker
           <small>{prototype ? "DEV · Offline preview" : "Past paper journal"}</small>
@@ -242,12 +231,14 @@ function App() {
           </div>
         </div>
       </aside>
-      <main>
+      <main inert={open}>
         <header>
           <div className="crumb">
             <button
               className="mobile icon"
               aria-label="Open menu"
+              aria-controls="workspace-drawer"
+              aria-expanded={open}
               onClick={() => O(true)}
             >
               <Menu />
@@ -278,6 +269,16 @@ function App() {
               <p>{descriptions[page]}</p>
             </div>
           </div>
+          {readError && (
+            <div role="alert" className="error">
+              {readError}
+              {d && (
+                <button disabled={loading} onClick={() => setRetry(retry + 1)}>
+                  Retry loading workspace
+                </button>
+              )}
+            </div>
+          )}
           {error && (
             <div role="alert" className="error">
               {error}
@@ -289,7 +290,7 @@ function App() {
           {prototype && (
             <section className="panel" role="status">
               <h2>Offline storage check</h2>
-              <p>{probe || (error ? "Native check failed" : "Checking native SQLite…")}</p>
+              <p>{probe || (readError ? "Native check failed" : "Checking native SQLite…")}</p>
               <p>Read-only preview. No study records, laptop connection or sync.</p>
             </section>
           )}
@@ -298,7 +299,7 @@ function App() {
               {loading ? (
                 "Opening local workspace…"
               ) : (
-                <button onClick={() => void reload().catch(() => {})}>
+                <button onClick={() => setRetry(retry + 1)}>
                   {prototype ? "Retry storage check" : "Retry loading workspace"}
                 </button>
               )}
@@ -316,7 +317,7 @@ function App() {
                 />
               )}{" "}
               {page === "Papers" && (
-                <Papers {...{ d, save, remove, edit, reload, paperDeleted }} />
+                <Papers {...{ d, save, remove, edit }} />
               )}
               {page === "Mark paper" && (
                 <MarkPage
@@ -331,7 +332,7 @@ function App() {
                 />
               )}
               {page === "Settings" && (
-                <Settings {...{ d, save, remove, reload }} />
+                <Settings {...{ d, save, remove }} />
               )}
             </>
           )}
@@ -339,10 +340,10 @@ function App() {
       </main>
     </div>
   );
-  return (
-    <ThresholdProvider onThreshold={applyThreshold}>
-      {content}
-    </ThresholdProvider>
-  );
+  return services ? <ThresholdProvider>{content}</ThresholdProvider> : content;
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <ServiceContext.Provider value={prototype ? null : createHttpServices()}>
+    <App />
+  </ServiceContext.Provider>,
+);

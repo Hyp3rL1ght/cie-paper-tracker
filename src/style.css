@@ -793,12 +793,16 @@ select {
 @media (max-width: 760px) {
   aside {
     transform: translateX(-100%);
+    visibility: hidden;
     width: 215px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   aside.open {
     transform: none;
+    visibility: visible;
   }
-  .scrim {
+  button.scrim {
     display: block;
     position: fixed;
     inset: 0;
@@ -806,6 +810,7 @@ select {
     z-index: 4;
     border: 0;
     border-radius: 0;
+    touch-action: none;
   }
   .mobile {
     display: inline-flex;
@@ -815,6 +820,11 @@ select {
   }
   main {
     margin: 0;
+    /* Keep the sticky DEV header and page artwork below the fixed backdrop. */
+    isolation: isolate;
+  }
+  aside.open + main header {
+    visibility: hidden;
   }
   header {
     height: 52px;

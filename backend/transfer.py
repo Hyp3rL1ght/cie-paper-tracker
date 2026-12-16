@@ -1,12 +1,14 @@
-import base64
 import csv
 import hashlib
+import hmac
 import io
 import json
 import logging
-from uuid import UUID, uuid4
+import secrets
+import time
+from uuid import uuid4
 
-from . import store
+from . import domain, journal, recovery, store
 from .models import MODELS
 
 HEADER = ["table", "id", "record_json"]
@@ -25,8 +27,21 @@ def export_csv(db):
     return output.getvalue()
 
 
-def import_csv(db, content):
-    reader = csv.DictReader(io.StringIO(content), strict=True)
+# Ephemeral server secret. Restart invalidates reviews and requires a fresh preview.
+_REVIEW_KEY = secrets.token_bytes(32)
+REVIEW_SECONDS = 300
+
+
+def _proof(db, content, candidates, expires):
+    raw = journal.canonical([journal.scope(db), content, candidates, expires])
+    return hmac.digest(_REVIEW_KEY, raw.encode(), "sha256").hex()
+
+
+def import_csv(db, content, *, preview=False, review=None):
+    # Include any UTF-8 BOM in the signed contents.
+    reader_content = content.removeprefix("\ufeff")
+
+    reader = csv.DictReader(io.StringIO(reader_content), strict=True)
     if reader.fieldnames != HEADER:
         raise ValueError("Expected columns table,id,record_json")
     groups = {k: [] for k in MODELS}
@@ -40,32 +55,73 @@ def import_csv(db, content):
         if not isinstance(record, dict) or record.get("id") != row["id"]:
             raise ValueError(f"ID mismatch on row {line}")
         groups[k].append(record)
-    added = skipped = 0
-    for k, records in groups.items():
-        for r in records:
-            old = db.execute(
-                f"select doc from {k} where id=?", (str(UUID(r["id"])),)
-            ).fetchone()
+    changes = []
+    candidates = []
+    seen = {}
+    skipped = 0
+    for kind, records in groups.items():
+        for record in records:
+            item = domain.document(kind, record)
+            key = item["id"]
+            pair = (kind, key)
+            row = db.execute(f"SELECT doc FROM {kind} WHERE id=?", (key,)).fetchone()
+            old = domain.document(kind, json.loads(row[0])) if row else seen.get(pair)
             if old:
-                model = MODELS[k]
-                if model.model_validate_json(old[0]) != model.model_validate(r):
-                    raise ValueError(f"Conflicting {k} record {r['id']}")
+                if old != item:
+                    raise ValueError(f"Conflicting {kind} record {key}")
                 skipped += 1
-            else:
-                store.save(db, k, r)
-                added += 1
-    return {"added": added, "skipped": skipped}
+                continue
+            rev, deleted = journal.version(db, kind, key)
+            if deleted:
+                candidates.append((kind, key, rev))
+            seen[pair] = item
+            changes.append(journal.Change(kind, key, item, expected=rev))
+    stats = {"added": len(changes), "skipped": skipped}
+    token = None
+    if review and not preview and not candidates:
+        raise ValueError("CSV recovery changed. Preview again.")
+    if candidates:
+        stats["recoveries"] = len(candidates)
+        if preview:
+            expires = int(time.time()) + REVIEW_SECONDS
+            token = f"{expires}." + _proof(db, content, candidates, expires)
+        else:
+            expiry, _, proof = (review or "").partition(".")
+            if (
+                not expiry.isascii()
+                or not expiry.isdigit()
+                or len(expiry) > 12
+                or int(expiry) <= time.time()
+                or not proof.isascii()
+                or not hmac.compare_digest(
+                    proof, _proof(db, content, candidates, int(expiry))
+                )
+            ):
+                raise ValueError(
+                    "Preview this CSV again before confirming recovery of deleted records"
+                )
+    if preview:
+        db.execute("SAVEPOINT csv_preview")
+    journal.apply(db, changes, recover=set(candidates))
+    if preview:
+        db.execute("ROLLBACK TO csv_preview")
+        db.execute("RELEASE csv_preview")
+        return stats, token
+    return stats
 
 
 def put_blob(content):
     digest = hashlib.sha256(content).hexdigest()
     folder = store.ROOT / "attachments"
+    if folder.is_symlink():
+        raise ValueError("Invalid PDF location")
     folder.mkdir(exist_ok=True)
     path = folder / digest
+    recovery.validate_pdf(content, digest)
     if not path.exists():
-        temp = folder / uuid4().hex
-        temp.write_bytes(content)
-        temp.replace(path)
+        recovery.write_file(path, content)
+    else:
+        recovery.read_pdf(store.ROOT, digest)
     return digest
 
 
@@ -88,63 +144,30 @@ def release_unused(digests):
 
 
 def backup(db):
-    tables = store.snapshot(db)
-    blobs = {a["digest"] for a in tables["attachments"]}
-    return {
-        "format": "cie-backup-v1",
-        "tables": tables,
-        "files": {
-            h: base64.b64encode((store.ROOT / "attachments" / h).read_bytes()).decode()
-            for h in blobs
-        },
-    }
+    return recovery.portable(db, store.ROOT)
 
 
 def restore(db, payload, apply):
-    if (
-        not isinstance(payload, dict)
-        or payload.get("format") != "cie-backup-v1"
-        or not isinstance(payload.get("tables"), dict)
-        or set(payload["tables"]) != set(MODELS)
-    ):
-        raise ValueError("Invalid backup format or missing tables")
-    tables = payload["tables"]
-    files = payload.get("files", {})
-    verified = {}
-    if not isinstance(files, dict) or not all(
-        isinstance(v, list) for v in tables.values()
-    ):
-        raise ValueError("Invalid backup contents")
-    previous = backup(db) if apply else None
-    for k in reversed(MODELS):
-        db.execute(f"delete from {k}")
-    for k in MODELS:
-        seen = set()
-        for r in tables[k]:
-            obj = store.save(db, k, r)
-            if obj["id"] in seen:
-                raise ValueError("Duplicate backup identity")
-            seen.add(obj["id"])
-            if k == "attachments":
-                h = obj["digest"]
-                encoded = files.get(h)
-                if not isinstance(encoded, str):
-                    raise ValueError("Missing PDF data")
-                raw = base64.b64decode(encoded, validate=True)
-                if not raw.startswith(b"%PDF-") or hashlib.sha256(raw).hexdigest() != h:
-                    raise ValueError("Missing or invalid PDF data")
-                verified[h] = raw
-    if set(files) != set(verified):
-        raise ValueError("Backup contains unreferenced attachments")
+    tables, verified = recovery.stage(payload)
     if apply:
+        point = recovery.capture(db, store.ROOT)
         folder = store.ROOT / "backups"
         folder.mkdir(exist_ok=True)
-        archive = folder / f"pre-restore-{uuid4().hex}.json"
-        temporary = archive.with_suffix(".tmp")
-        temporary.write_text(json.dumps(previous), encoding="utf-8")
-        temporary.replace(archive)
-        for raw in verified.values():
-            put_blob(raw)
+        recovery.write_file(
+            folder / f"pre-restore-{uuid4().hex}.json",
+            (point / "portable.json").read_bytes(),
+        )
+        for content in verified.values():
+            put_blob(content)
+        # Replacing history is one epoch switch, not a succession of user deletes.
+        for kind in reversed(MODELS):
+            db.execute(f"DELETE FROM {kind}")
+        for kind, items in tables.items():
+            for item in items:
+                domain.insert(db, kind, item)
+        db.execute("UPDATE sync_dataset SET epoch=?", (journal.uid(),))
+        journal.baseline(db)
+        recovery.verify(db, store.ROOT, 2)
     return {"records": sum(map(len, tables.values())), "attachments": len(verified)}
 
 
@@ -165,7 +188,8 @@ def import_thresholds(db, content):
     reader = csv.DictReader(io.StringIO(content), strict=True)
     if reader.fieldnames != THRESHOLD_COLUMNS:
         raise ValueError("Expected columns " + ",".join(THRESHOLD_COLUMNS))
-    added = skipped = 0
+    pending = {}
+    skipped = 0
     for line, fields in enumerate(reader, 2):
         if None in fields or None in fields.values():
             raise ValueError(f"Missing or extra columns on row {line}")
@@ -190,7 +214,7 @@ def import_thresholds(db, content):
                 f"Row {line} needs an exact library paper and true/false verification"
             )
         old = db.execute("select doc from thresholds where parent=?", paper).fetchone()
-        old = json.loads(old[0]) if old else None
+        old = json.loads(old[0]) if old else pending.get(paper[0])
         record = {
             "id": old["id"] if old else str(uuid4()),
             "paper": paper[0],
@@ -209,6 +233,9 @@ def import_thresholds(db, content):
         if old:
             skipped += 1
         else:
-            store.save(db, "thresholds", record)
-            added += 1
-    return {"added": added, "skipped": skipped}
+            pending[paper[0]] = record
+    journal.apply(
+        db,
+        [journal.Change("thresholds", item["id"], item) for item in pending.values()],
+    )
+    return {"added": len(pending), "skipped": skipped}

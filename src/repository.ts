@@ -1,0 +1,121 @@
+import type { DB, Entity, Table, Threshold } from "./data";
+
+export type Impact = {
+  revision: string;
+  completed: number;
+  drafts: number;
+  questions: number;
+  mistakes: number;
+  attachments: number;
+  thresholds: number;
+};
+
+export type Lookup = {
+  status:
+    | "fetched"
+    | "cached"
+    | "existing"
+    | "review"
+    | "network"
+    | "unavailable"
+    | "changed";
+  message?: string;
+  source?: string;
+  threshold?: Threshold;
+};
+
+export type ImportFormat = "csv" | "thresholds" | "json";
+type Stats = Record<string, number>;
+
+// Ordinary saves include the canonical document. Bulk or dependent changes
+// invalidate the snapshot, so subscribers can read the entire committed result.
+export type Change =
+  | { type: "saved"; table: Table; item: Entity }
+  | { type: "refresh" };
+
+export interface TrackerRepository {
+  loadState(): Promise<DB>;
+  saveRecord(table: Table, item: Entity, previous: Entity | null): Promise<void>;
+  deleteRecord(
+    table: Exclude<Table, "papers" | "attachments">,
+    id: string,
+  ): Promise<void>;
+  previewPaperDeletion(id: string): Promise<Impact>;
+  deletePaper(id: string, revision: string): Promise<void>;
+  subscribe(listener: (change: Change) => void): () => void;
+}
+
+export interface AttachmentService {
+  upload(paper: string, role: string, file: File): Promise<void>;
+  downloadUrl(id: string): string;
+  remove(id: string): Promise<void>;
+}
+
+export interface TransferService {
+  exportUrl(format: "csv" | "json"): string;
+  previewImport(format: ImportFormat, file: File): Promise<Stats>;
+  applyImport(format: ImportFormat, file: File): Promise<Stats>;
+}
+
+export interface ThresholdService {
+  automatic(): boolean;
+  setAutomatic(enabled: boolean): void;
+  lookup(paper: string): Promise<Lookup>;
+}
+
+export interface Services {
+  tracker: TrackerRepository;
+  attachments: AttachmentService;
+  transfer: TransferService;
+  thresholds: ThresholdService;
+}
+
+// Subscribe before loading. A save during a pending read must not be undone
+// by its response, and we still need the rest of that snapshot (e.g. imports).
+export function observeWorkspace(
+  tracker: TrackerRepository,
+  render: (state: DB) => void,
+  report: (error: Error | null) => void,
+) {
+  let state: DB | undefined;
+  let request = 0;
+  let refreshing = false;
+  async function refresh() {
+    const current = ++request;
+    refreshing = true;
+    try {
+      const next = await tracker.loadState();
+      if (current !== request) return;
+      state = next;
+      render(next);
+      report(null);
+    } catch (error) {
+      if (current === request) report(error as Error);
+    } finally {
+      if (current === request) refreshing = false;
+    }
+  }
+  const unsubscribe = tracker.subscribe((change) => {
+    if (change.type === "saved" && state) {
+      const { table, item } = change;
+      const rows = state[table];
+      state = {
+        ...state,
+        [table]: rows.some((row) => row.id === item.id)
+          ? rows.map((row) => row.id === item.id ? item : row)
+          : [...rows, item],
+      };
+      render(state);
+      if (!refreshing) return;
+    }
+    void refresh();
+  });
+  void refresh();
+  return {
+    refresh,
+    dispose() {
+      ++request;
+      unsubscribe();
+    },
+  };
+}

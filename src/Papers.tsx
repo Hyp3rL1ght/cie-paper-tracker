@@ -1,3 +1,4 @@
+import { useServices } from "./Services";
 import { PaperDeletion } from "./PaperDeletion";
 import { ThresholdLookup } from "./ThresholdLookup";
 import { useState } from "react";
@@ -16,7 +17,6 @@ import {
   type Attempt,
   type Save,
   type Remove,
-  api,
   info,
   result,
   blank,
@@ -30,16 +30,13 @@ export function Papers({
   save,
   remove,
   edit,
-  reload,
-  paperDeleted,
 }: {
   d: DB;
   save: Save;
   remove: Remove;
   edit: (a: Attempt) => void;
-  reload: () => Promise<void>;
-  paperDeleted: (paper: string) => void;
 }) {
+  const { attachments } = useServices();
   const [q, Q] = useState(""),
     [filters, F] = useState<Record<string, string>>({}),
     [detail, D] = useState(""),
@@ -288,7 +285,7 @@ export function Papers({
               .filter((a) => a.paper === detail)
               .map((a) => (
                 <div className="listRow" key={a.id}>
-                  <a href={"/api/pdf/" + a.id}>
+                  <a href={attachments.downloadUrl(a.id)}>
                     {a.role} · {a.name}
                   </a>
                   <button
@@ -316,14 +313,7 @@ export function Papers({
                 if (!f) return;
                 G("Uploading…");
                 try {
-                  await api(
-                    "pdf/" +
-                      detail +
-                      "?" +
-                      new URLSearchParams({ name: f.name, role }),
-                    { method: "POST", body: f },
-                  );
-                  await reload();
+                  await attachments.upload(detail, role, f);
                   G("Attached");
                 } catch (err) {
                   G((err as Error).message);
@@ -342,7 +332,6 @@ export function Papers({
           deleted={() => {
             D("");
             setDeleting(false);
-            paperDeleted(selected.id);
           }}
         />
       )}

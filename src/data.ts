@@ -192,13 +192,3 @@ export function priorities(attempts: Attempt[], d: DB) {
     .filter((x) => x.count)
     .sort((a, b) => b.lost - a.lost || (a.accuracy ?? 0) - (b.accuracy ?? 0));
 }
-export async function api(url: string, options?: RequestInit) {
-  const response = await fetch("/api/" + url, {
-    ...options,
-    headers: { "X-Tracker": "local", ...options?.headers },
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok)
-    throw Error(data?.detail || "Request failed (" + response.status + ")");
-  return data;
-}

@@ -1,3 +1,5 @@
+import { useServices } from "./Services";
+import type { ImportFormat } from "./repository";
 import { AutomaticThresholdSetting } from "./ThresholdLookup";
 import { useState, type FormEvent } from "react";
 import {
@@ -19,7 +21,6 @@ import {
   type Entity,
   type Save,
   type Remove,
-  api,
   info,
   id,
   localDay,
@@ -361,10 +362,12 @@ export function Editor({
     </Modal>
   );
 }
-function Transfer({ reload }: { reload: () => Promise<void> }) {
-  const [fmt, F] = useState("csv"),
+function Transfer() {
+  const { transfer } = useServices();
+  const [fmt, F] = useState<ImportFormat>("csv"),
     [file, S] = useState<File | null>(null),
     [preview, P] = useState(""),
+    [recoveries, setRecoveries] = useState(0),
     [error, E] = useState(""),
     [busy, B] = useState(false);
   async function load(apply: boolean) {
@@ -372,26 +375,28 @@ function Transfer({ reload }: { reload: () => Promise<void> }) {
     if (
       apply &&
       !confirm(
-        fmt !== "json"
-          ? "Import these records?"
-          : "Replace all tracker data with this backup? A pre-restore backup will be saved.",
+        fmt === "json"
+          ? "Replace all tracker data with this backup? A pre-restore backup will be saved."
+          : recoveries
+            ? `Import these records and recover ${recoveries} previously deleted record(s) with their original IDs?`
+            : "Import these records?",
       )
     )
       return;
     B(true);
     try {
-      const stats = await api("import/" + fmt + "?apply=" + apply, {
-        method: "POST",
-        body: file,
-      });
       if (apply) {
-        await reload();
+        await transfer.applyImport(fmt, file);
         P("");
         E("Import complete.");
       } else {
+        const stats = await transfer.previewImport(fmt, file);
+        setRecoveries(stats.recoveries ?? 0);
         P(
           Object.entries(stats)
-            .map(([k, v]) => k + ": " + v)
+            .map(([k, v]) =>
+              k === "recoveries" ? "Previously deleted records to recover: " + v : k + ": " + v,
+            )
             .join(" · "),
         );
         E("");
@@ -406,11 +411,11 @@ function Transfer({ reload }: { reload: () => Promise<void> }) {
   return (
     <div className="form">
       <div className="actions">
-        <a className="button" href="/api/export/csv">
+        <a className="button" href={transfer.exportUrl("csv")}>
           <Download />
           Export CSV
         </a>
-        <a className="button" href="/api/export/json">
+        <a className="button" href={transfer.exportUrl("json")}>
           <Archive />
           Full backup
         </a>
@@ -424,7 +429,7 @@ function Transfer({ reload }: { reload: () => Promise<void> }) {
           <select
             value={fmt}
             onChange={(e) => {
-              F(e.target.value);
+              F(e.target.value as ImportFormat);
               S(null);
               P("");
               E("");
@@ -480,12 +485,10 @@ export function Settings({
   d,
   save,
   remove,
-  reload,
 }: {
   d: DB;
   save: Save;
   remove: Remove;
-  reload: () => Promise<void>;
 }) {
   const [section, S] = useState(""),
     [editor, E] = useState<{ k: CatalogTable; item?: Entity } | null>(null);
@@ -531,7 +534,7 @@ export function Settings({
           {section === k && (
             <div className="expanded">
               {k === "transfer" ? (
-                <Transfer reload={reload} />
+                <Transfer />
               ) : (
                 <>
                   {k === "thresholds" && <AutomaticThresholdSetting />}

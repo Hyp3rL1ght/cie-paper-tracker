@@ -142,6 +142,53 @@ The diagnostic schema is disposable and must never be migrated into a tracker
 database. Full repository interfaces, study CRUD, migrations, pairing and
 background work remain future phases.
 
+## Phase 4 physical regression · 2026-12-16
+
+The browser refactor was verified on the Motorola Edge 60 Fusion, API 37,
+WebView 159.0.8154.58. The installed APK matched the local debug build
+with SHA-256 `90c3750d415e3cc873c8748d76189638cea99d5ab0bc945e041504458b0a6c64`.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| P4-01 | Pass | Matching DEV application ID and signing certificate. In-place install succeeded without clearing storage. |
+| P4-02 | Pass | Cold launch succeeded with no network capability. Phone radio settings were unchanged. |
+| P4-03 | Pass | CIE Tracker DEV package label and visible DEV badge. |
+| P4-04 | Pass | Native SQLite 3.50.1 diagnostic passed. |
+| P4-05 | Pass | Same store marker before and after the upgrade. Observed check 9 before and 11 after. |
+| P4-06 | Pass | Navigated from Dashboard to Topics, Analytics and back to Dashboard. |
+| P4-07 | Passed on retest | The initial review missed the sticky header clipping the drawer heading. The replacement build passed the physical checks below. |
+| P4-08 | Pass | Force-stopped DEV and cold-launched in a new process. Same store marker, check 12. |
+| P4-09 | Pass | Read-only notice and three navigation entries. No study editing, import or sync controls. |
+| P4-10 | Pass | APK manifest and installed package permission list both exclude INTERNET. |
+
+The host probe tests passed. Android lint reported zero errors and the same
+16 warnings as Phase 3. Phase 4 used the installed app for device verification.
+The separate Phase 3 instrumentation helper was not reinstalled.
+
+### Phase 4 drawer correction
+
+The replacement DEV APK has SHA-256
+`7f3f2ef3fd16a1defd7338e671232bbcc2e7df234a158aad97dcf1c34e9c07a6`.
+Firefox checks of the bundled Android frontend with a simulated Capacitor
+bridge passed at widths of 360, 390, 412 and 760 CSS pixels and on resize
+to 1440 pixels.
+
+The replacement was installed in place on the Motorola Edge 60 Fusion. The
+installed APK matched the hash above and retained the SQLite marker at check
+13. With Dashboard scrolled, screenshots confirmed that the entire heading
+was visible and the top bar was hidden. A backdrop tap and Android Back
+(`KEYCODE_BACK`) each closed the drawer and restored the header and content
+at their original scrolled positions. Selecting Topics and returning to
+Dashboard restored the normal top-of-page layout.
+
+Install the replacement over DEV using the in-place update command above.
+Scroll down on Dashboard and open the menu. Confirm that the full CIE Tracker
+heading appears above the cat artwork and the top bar disappears. Tap the
+backdrop at the top right. Confirm that the header returns without shifting
+the page. Reopen the drawer and use Android Back. The drawer should close
+on the same screen at the same scroll position. Reopen and select Topics
+to check normal navigation.
+
 ## Android lint review
 
 Phase 3 recorded **0 errors and 16 warnings**. After loading the local environment,

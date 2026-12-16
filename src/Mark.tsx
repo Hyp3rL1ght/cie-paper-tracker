@@ -216,8 +216,8 @@ function MarkForm({
       B(false);
     }
   }
-  const p = d.papers.find((p) => p.id === a.paper)!,
-    { s, title } = info(d, p),
+  const p = d.papers.find((p) => p.id === a.paper),
+    details = p && info(d, p),
     r = result(a, d),
     covered = a.rows.reduce((n, r) => n + (r.maximum || 0), 0);
   function row(i: number, patch: Partial<Row>) {
@@ -250,7 +250,7 @@ function MarkForm({
     <fieldset disabled={busy} className="mark">
       <section className="panel">
         <div className="split">
-          <h2>{title}</h2>
+          <h2>{details?.title ?? "Paper no longer available"}</h2>
           <small role="status">{status}</small>
         </div>
         <div className="form">
@@ -342,7 +342,7 @@ function MarkForm({
                         value={v.topic || ""}
                         onChange={(t) => row(i, { topic: t || null })}
                         items={d.topics
-                          .filter((t) => t.subject === s.id)
+                          .filter((t) => t.subject === details?.s.id)
                           .map((t) => [t.id, t.name + " · " + t.version])}
                       />
                     </Field>
@@ -418,7 +418,7 @@ function MarkForm({
           </div>
         </div>
       </section>
-      {a.kind === "Full paper" && (
+      {p && a.kind === "Full paper" && (
         <section className="panel">
           <ThresholdLookup
             paper={a.paper}

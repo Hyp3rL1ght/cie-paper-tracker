@@ -1,29 +1,14 @@
-import hashlib
 import json
 import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from uuid import NAMESPACE_URL, uuid5
 
-from .models import MODELS
+from . import domain, journal, recovery
+
+snapshot = domain.snapshot
 
 ROOT = Path(os.environ.get("TRACKER_DATA", "data")).resolve()
-# Links are generated from validated JSON so document and relational keys stay in sync.
-LINKS = {
-    "components": ("subject", "subjects"),
-    "topics": ("subject", "subjects"),
-    "exams": ("subject", "subjects"),
-    "papers": ("component", "components"),
-    **{k: ("paper", "papers") for k in ("attempts", "thresholds", "attachments")},
-}
-UNIQUE = {
-    "subjects": ["code"],
-    "components": ["subject", "name", "variant"],
-    "topics": ["subject", "version", "name"],
-    "papers": ["component", "year", "session"],
-    "thresholds": ["paper"],
-}
 
 
 @contextmanager
@@ -32,74 +17,73 @@ def database():
     db = sqlite3.connect(ROOT / "tracker.sqlite3", timeout=20)
     try:
         db.execute("pragma foreign_keys=on")
+        db.execute("pragma recursive_triggers=on")
         db.execute("begin immediate")
         yield db
         db.commit()
+    except BaseException:
+        db.rollback()
+        raise
     finally:
         db.close()
+
+
+def migrate_v2(db):
+    journal.schema(db)
+    db.execute(
+        "insert into sync_dataset values (1,?,?,'dev',1)",
+        (journal.uid(), journal.uid()),
+    )
+    journal.baseline(db)
+
+
+MIGRATIONS = (domain.create_v1, migrate_v2)
 
 
 def initialize():
     with database() as db:
         version = db.execute("pragma user_version").fetchone()[0]
-        if version == 1:
-            return
-        if version:
+        if version > len(MIGRATIONS) or version < 0:
             raise RuntimeError("Unsupported database version")
-        for k in MODELS:
-            constraint = ""
-            if k in LINKS:
-                field, target = LINKS[k]
-                constraint = f", parent text generated always as (json_extract(doc,'$.{field}')) stored references {target}(id)"
-            db.execute(
-                f"create table {k}(id text primary key, doc text not null check(json_valid(doc)){constraint})"
+        if version == len(MIGRATIONS):
+            recovery.verify(db, ROOT, version)
+            # All blob publishers use this same write lock. Only remove our
+            # interrupted staging files, never content-addressed originals.
+            for name in ("attachments", "backups"):
+                folder = ROOT / name
+                if not folder.is_symlink():
+                    for tmp in folder.glob(".staging-*"):
+                        if tmp.is_file() and not tmp.is_symlink():
+                            tmp.unlink()
+            return
+        if not version and db.execute("select 1 from sqlite_master").fetchone():
+            raise RuntimeError(
+                "Refusing to initialize a non-empty unversioned database"
             )
-            if k in UNIQUE:
-                expr = ",".join(
-                    f"json_extract(doc,'$.{f}') collate nocase" for f in UNIQUE[k]
+        if version:
+            if ROOT.resolve() in (Path("/data"), Path("data").resolve()):
+                raise RuntimeError(
+                    "Phase 5 requires a disposable v1 copy outside the live data path"
                 )
-                db.execute(f"create unique index unique_{k} on {k}({expr})")
-        for code, name in [
-            ("9709", "Mathematics"),
-            ("9702", "Physics"),
-            ("9701", "Chemistry"),
-            ("9231", "Further Mathematics"),
-            ("9618", "Computer Science"),
-        ]:
-            save(
-                db,
-                "subjects",
-                {
-                    "id": str(uuid5(NAMESPACE_URL, "cie-tracker/subject/" + code)),
-                    "code": code,
-                    "name": name,
-                },
+            recovery.capture(db, ROOT)
+        for target in range(version + 1, len(MIGRATIONS) + 1):
+            before = recovery.verify(db, ROOT, target - 1) if target > 1 else None
+            MIGRATIONS[target - 1](db)
+            after = recovery.verify(db, ROOT, target)
+            if before is not None and before != after:
+                raise RuntimeError("Migration changed study documents")
+            db.execute(f"pragma user_version={target}")
+    with database() as db:
+        if recovery.verify(db, ROOT, len(MIGRATIONS)) != after:
+            raise RuntimeError(
+                "Post-migration verification failed. Preserve the recovery point."
             )
-        db.execute("pragma user_version=1")
 
 
 def save(db, kind, data):
-    model = MODELS[kind].model_validate(data)
-    if kind == "attempts":
-        for topic in {str(r.topic) for r in model.rows if r.topic}:
-            if not db.execute(
-                "select 1 from topics t join papers p join components c on c.id=p.parent where p.id=? and t.id=? and c.parent=t.parent",
-                (str(model.paper), topic),
-            ).fetchone():
-                raise ValueError("Choose a topic from the paper’s subject")
-    doc = model.model_dump_json()
-    db.execute(
-        f"insert into {kind}(id,doc) values(?,?) on conflict(id) do update set doc=excluded.doc",
-        (str(model.id), doc),
-    )
-    return json.loads(doc)
-
-
-def snapshot(db):
-    return {
-        k: [json.loads(r[0]) for r in db.execute(f"select doc from {k} order by rowid")]
-        for k in MODELS
-    }
+    item = domain.document(kind, data)
+    change = journal.Change(kind, item["id"], item)
+    return journal.apply(db, [change])[0]["document"]
 
 
 PAPER_DEPENDENTS = ("attempts", "thresholds", "attachments")
@@ -120,10 +104,12 @@ def paper_deletion(db, paper):
     }
     attempts = [json.loads(raw) for raw in dependents["attempts"]]
     rows = [question for attempt in attempts for question in attempt["rows"]]
+    versions = [journal.scope(db), journal.version(db, "papers", paper)]
+    for kind, documents in dependents.items():
+        for doc in documents:
+            versions.append(journal.version(db, kind, json.loads(doc)["id"]))
     return {
-        "revision": hashlib.sha256(
-            json.dumps([row[0], dependents]).encode()
-        ).hexdigest(),
+        "revision": journal.digest([row[0], dependents, versions]),
         "completed": sum(a["status"] == "Completed" for a in attempts),
         "drafts": sum(a["status"] == "Draft" for a in attempts),
         "questions": len(rows),

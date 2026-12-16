@@ -20,7 +20,7 @@ Use the explicit project, file and environment flags in the README. Before start
 
 ## Independently testable phases
 
-Phases 2 and 3 passed manual verification. The [DEV prototype](android-prototype.md) uses project-local tools and a disposable database. Stop before Phase 4 for approval.
+Phases 2–4 passed manual verification. The [DEV prototype](android-prototype.md) remains read-only. Phase 5 uses only disposable databases. Stop for review before Phase 6.
 
 ### 1. Inspection and design
 
@@ -41,13 +41,17 @@ Verify the EndeavourOS toolchain and use a DEV-only APK in the existing reposito
 
 Introduce typed repositories, change subscription, platform file services and shared calculations. Replace direct API calls and links in screens. Keep the HTTP adapter compatible. Test all six sections, imports, previews, PDFs, draft guards, thresholds and analytics through the adapter. Accept when screens no longer construct backend URLs and desktop behaviour and tests remain intact.
 
+The [browser implementation](android-architecture.md#phase-4-browser-implementation) preserves the Phase 3 APK's read-only scope. Follow the [verification checklist](../README.md#phase-4-browser-parity) and record the physical regression results separately from host tests.
+
 ### 5. Migration and laptop journaling
 
 Implement ordered migrations, immutable journal, record versions, tombstones, operation receipts and transaction-aware mutation services. Exercise every write path including imports, Cambridge caching and cascades. Require version 1 migration equivalence, repeat initialization, deliberate failure rollback and verified recovery. No changes to production.
 
+See the [Phase 5 implementation and recovery procedure](laptop-journal.md). Keep the original DEV volume on v1. Reviewed CSV recovery in a single laptop epoch is an explicit exception to ordinary UUID reuse. Mandatory browser delete versions remain deferred.
+
 ### 6. Independently usable Android tracker
 
-Implement selected native storage, local validation, outbox, generation notifications, safe draft persistence, settings and recovery export. Test airplane-mode CRUD, paper deletion previews, quick/detailed/partial marking, retakes, mistake resolution, exams, manual and imported thresholds, N/A, topics, charts and backup recovery. Kill and restart after saves. Verify resume refreshes missed changes and preserves active forms. Accept when saved work and pending operations survive without the laptop.
+Implement selected native storage, local validation, outbox, generation notifications, safe draft persistence, settings, local record CSV transfer, threshold CSV import and JSON backup/restore. Defer Android PDF workflows to Phase 9. Preserve all desktop file workflows. Test airplane-mode CRUD, paper deletion previews, quick/detailed/partial marking, retakes, mistake resolution, exams, manual and imported thresholds, N/A, topics, charts and backup recovery. Kill and restart after saves. Verify resume refreshes missed changes and preserves active forms. Accept when saved work and pending operations survive without the laptop.
 
 ### 7. Manual pairing and bootstrap
 

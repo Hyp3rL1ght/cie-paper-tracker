@@ -126,11 +126,16 @@ class WorkspaceTest(unittest.TestCase):
             content = transfer.export_csv(db)
         main.delete("attempts", UUID(original["id"]), True)
         with store.database() as db:
-            self.assertEqual(transfer.import_csv(db, content)["added"], 1)
-            db.rollback()
+            with self.assertRaisesRegex(ValueError, "Preview"):
+                transfer.import_csv(db, content)
+            stats, review = transfer.import_csv(db, content, preview=True)
+            self.assertEqual(stats["recoveries"], 1)
+            self.assertEqual(stats["added"], 1)
         self.assertFalse(main.state()["attempts"])
         with store.database() as db:
-            self.assertEqual(transfer.import_csv(db, content)["added"], 1)
+            self.assertEqual(
+                transfer.import_csv(db, content, review=review)["added"], 1
+            )
             self.assertEqual(transfer.import_csv(db, content)["added"], 0)
         self.assertEqual(main.state()["attempts"], [original])
         out = io.StringIO()

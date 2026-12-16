@@ -35,6 +35,8 @@ android/**/signing.properties
 # Personal data
 data/
 backups/
+recovery/
+attachments/
 uploads/
 *.db
 *.db-wal

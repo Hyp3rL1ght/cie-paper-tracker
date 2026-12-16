@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import cambridge, store, transfer
+from . import cambridge, domain, journal, recovery, store, transfer
 from .models import MODELS
 
 
@@ -115,34 +115,7 @@ def write(kind: str, uid: UUID, body: dict):
             raise HTTPException(
                 409, "Record changed. Reload the page before editing again."
             )
-        if row and kind in ("components", "papers", "subjects", "topics"):
-            old = json.loads(row[0])
-            identity = {
-                "components": ["subject", "name", "variant"],
-                "papers": ["component", "year", "session"],
-                "subjects": ["code"],
-                "topics": ["subject"],
-            }[kind]
-            if any(old[key] != body.get(key) for key in identity):
-                linked = any(
-                    db.execute(
-                        f"select 1 from {child} where parent=? limit 1", (str(uid),)
-                    ).fetchone()
-                    for child, (_, parent) in store.LINKS.items()
-                    if parent == kind
-                )
-                if linked or (kind == "topics" and used_topic(db, uid)):
-                    raise ValueError(
-                        "This identity is in use. Create a separate record."
-                    )
         return store.save(db, kind, body)
-
-
-def used_topic(db, uid):
-    return db.execute(
-        "select 1 from attempts,json_each(doc,'$.rows') r where json_extract(r.value,'$.topic')=? limit 1",
-        (str(uid),),
-    ).fetchone()
 
 
 @app.delete("/api/records/{kind}/{uid}")
@@ -152,8 +125,6 @@ def delete(kind: str, uid: UUID, confirm: bool = False):
     if kind == "papers":
         raise ValueError("Preview and confirm deletion from the paper detail")
     with store.database() as db:
-        if kind == "topics" and used_topic(db, uid):
-            raise ValueError("This topic has linked questions")
         removed = (
             [
                 r[0]
@@ -165,7 +136,7 @@ def delete(kind: str, uid: UUID, confirm: bool = False):
             if kind == "attachments"
             else []
         )
-        db.execute(f"delete from {kind} where id=?", (str(uid),))
+        journal.apply(db, [journal.Change(kind, str(uid), None)])
     transfer.release_unused(removed)
     return {"deleted": True}
 
@@ -205,9 +176,14 @@ def delete_paper(uid: UUID, revision: str):
                 (paper,),
             )
         ]
-        for table in store.PAPER_DEPENDENTS:
-            db.execute(f"delete from {table} where parent=?", (paper,))
-        db.execute("delete from papers where id=?", (paper,))
+        children = [
+            journal.Change(kind, key, None)
+            for kind in store.PAPER_DEPENDENTS
+            for (key,) in db.execute(
+                f"select id from {kind} where parent=? order by id", (paper,)
+            )
+        ]
+        journal.apply(db, [*children, journal.Change("papers", paper, None)])
     transfer.release_unused(removed)
     return {"deleted": True}
 
@@ -229,21 +205,18 @@ async def upload(paper: UUID, role: str, name: str, request: Request):
     with store.database() as db:
         if not db.execute("select 1 from papers where id=?", (str(paper),)).fetchone():
             raise ValueError("Choose an existing paper")
-        digest = hashlib.sha256(raw).hexdigest()
-        item = store.save(
-            db,
+        item = domain.document(
             "attachments",
             {
                 "id": str(uuid4()),
                 "paper": str(paper),
                 "role": role,
                 "name": Path(name).name,
-                "digest": digest,
+                "digest": hashlib.sha256(raw).hexdigest(),
             },
         )
-
         transfer.put_blob(raw)
-        return item
+        return store.save(db, "attachments", item)
 
 
 @app.get("/api/pdf/{uid}")
@@ -288,11 +261,17 @@ async def ingest(fmt: str, request: Request, apply: bool = False):
         request, int(os.environ.get("TRACKER_IMPORT_MIB", "256")) * 1024 * 1024
     )
     removed = []
+    token = None
     with store.database() as db:
         if fmt == "thresholds":
             stats = transfer.import_thresholds(db, raw.decode("utf-8-sig"))
         elif fmt == "csv":
-            stats = transfer.import_csv(db, raw.decode("utf-8-sig"))
+            if apply:
+                stats = transfer.import_csv(
+                    db, raw.decode(), review=request.cookies.get("csv-review")
+                )
+            else:
+                stats, token = transfer.import_csv(db, raw.decode(), preview=True)
         elif fmt == "json":
             if apply:
                 removed = [
@@ -307,6 +286,24 @@ async def ingest(fmt: str, request: Request, apply: bool = False):
         if not apply:
             db.rollback()
     transfer.release_unused(removed)
+    if fmt == "json" and apply:
+        with store.database() as db:
+            recovery.verify(db, store.ROOT, 2)
+    if fmt == "csv":
+        response = JSONResponse(stats)
+        if token:
+            response.set_cookie(
+                "csv-review",
+                token,
+                max_age=transfer.REVIEW_SECONDS,
+                path="/api/import/csv",
+                httponly=True,
+                samesite="strict",
+                secure=request.url.scheme == "https",
+            )
+        else:
+            response.delete_cookie("csv-review", path="/api/import/csv")
+        return response
     return stats
 
 

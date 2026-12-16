@@ -2,6 +2,10 @@
 
 A single-user, offline study journal for Cambridge International AS and A-level past papers. The six pages cover the dashboard, paper library, marking, topics, analytics and settings. All study records and PDFs stay on your machine.
 
+## Phase 5 · disposable laptop databases
+
+Use the [Phase 5 startup, backup and recovery guide](docs/laptop-journal.md) for this checkout. Run v2 only on disposable test storage. **Keep the original DEV container and volume on v1.** The older Compose and Phase 4 commands below document the existing environment. Do not run its build, update or write tests during Phase 5.
+
 ## Android branch development (port 8081)
 
 On `feature/android-offline-sync`, use only this standalone project and synthetic records.
@@ -52,6 +56,15 @@ same instance. Keep exports out of Git. Never remove the volume as part of an up
 See the [Android architecture](docs/android-architecture.md), [sync protocol](docs/sync-protocol.md)
 and [phased roadmap](docs/android-roadmap.md). The [Phase 3 DEV prototype](docs/android-prototype.md)
 packages a read-only preview and an independent SQLite diagnostic. It cannot sync or edit study data.
+
+### Phase 4 browser parity
+
+The desktop React provider uses the [browser repository and file services](docs/android-architecture.md#phase-4-browser-implementation). The backend API, schema, desktop PDFs and export formats are unchanged. Android remains the Phase 3 read-only DEV prototype.
+
+1. Run the [verification commands](#verification). The frontend tests include adapter request and error contracts, subscriber notifications, overlapping writes, stale reads and a check that API paths and HTTP calls stay inside the adapter.
+2. After verifying the DEV container and mount above, run `npm run dev` and open the printed loopback URL. Use a uniquely named synthetic subject, component and paper. Save a zero-mark draft, edit it and navigate immediately, then resume and complete it. Check the discard prompt on a completed edit. Verify the same results in Papers, Dashboard, Topics and Analytics.
+3. Check manual thresholds, attachment upload/download/removal, export links, import previews and cancellation. Test replacement restores only in disposable databases. Compare state across `tracker_android_dev restart tracker`. Delete only the test records via reviewed deletion and confirm the starting state is restored.
+4. Follow the [DEV build and physical check](docs/android-prototype.md#build-and-verify). Verify the package and signing identity before installing over the existing prototype. Check the DEV badge, read-only navigation, offline launch, unchanged marker and increasing counter after force-stop. Record host checks and actual phone results separately.
 
 ## Production installation with Docker Compose (port 8080)
 
@@ -178,7 +191,7 @@ React and TypeScript provide the six views. Vite and Tailwind build the styleshe
 
 ```sh
 .venv/bin/python -m unittest discover -s tests -v
-node --experimental-strip-types tests/analytics.test.mjs
+npm test
 npm run lint
 npm run build
 .venv/bin/python -m pip install ruff==0.17.6
