@@ -1,5 +1,7 @@
 # Android architecture
 
+The [approved Phase 8 plan](phase-8-plan.md) defines the single-phone manual sync design, including [native ownership and cancellation](phase-8-plan.md#native-ownership-timeouts-and-cancellation) and [laptop conflict review](phase-8-plan.md#conflict-review-and-safe-deletion).
+
 The pairing test variant adds a separate native HTTPS worker, Keystore-wrapped credential and staging database. Pairing status bypasses tracker notifications. Only snapshot activation replaces the adapter. The regular DEV variant retains offline permissions. See the [Phase 7 runbook](android-pairing.md).
 
 This is the approved target design. Phase 2 established the isolated laptop baseline. See the [Phase 3 prototype results](android-prototype.md) for the limited Android build. [Roadmap and recovery](android-roadmap.md) · [Sync protocol](sync-protocol.md)

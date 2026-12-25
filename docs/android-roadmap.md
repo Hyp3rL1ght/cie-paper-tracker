@@ -63,7 +63,7 @@ Use an independently approved private test route with no changes to existing Ser
 
 ### 8. Manual two-way sync and conflict preservation
 
-Implement Sync now, replayable push, paginated pull, revision checks, atomic groups, dependency handling and basic conflict review. Run every [mandatory protocol scenario](sync-protocol.md#mandatory-protocol-tests), including in-flight successor edits, self-echoes, parent deletion, resolution races and acknowledgement crashes. Require convergence after review, no duplicate attempts and no lost conflicting versions.
+Follow the [approved five-stage plan and 6.2 Sol handoff](phase-8-plan.md). Implement Android-initiated manual exchange, replayable push, paginated pull, atomic groups and laptop conflict review. Use the [Phase 8 acceptance gates](phase-8-plan.md#implementation-stages) for the applicable [protocol scenarios](sync-protocol.md#mandatory-protocol-tests). Require convergence after review, no duplicate attempts and no lost conflicting versions.
 
 ### 9. Individual offline files
 
