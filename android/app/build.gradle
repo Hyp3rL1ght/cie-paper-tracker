@@ -45,3 +45,37 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+def passFile = rootProject.file("../tmp/phase7/test.pass")
+def pairHost = System.getenv("PAIR_HOST") ?: "disabled.invalid.ts.net:8443"
+def deployment = System.getenv("PAIR_DEPLOYMENT") ?: "disabled"
+if (!(pairHost ==~ /[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:[1-9]\d{3,4}/) ||
+    !(deployment ==~ /disabled|[a-f0-9]{32}/)) throw new GradleException("Invalid test endpoint")
+
+android {
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        pairing {
+            storeFile rootProject.file("../tmp/phase7/test.p12")
+            storePassword passFile.exists() ? passFile.text.trim() : null
+            keyAlias "pairing"
+            keyPassword storePassword
+        }
+    }
+    buildTypes {
+        pairing {
+            initWith debug
+            matchingFallbacks = ['debug']
+            signingConfig signingConfigs.pairing
+            debuggable false
+            buildConfigField "String", "ENDPOINT", "\"https://${pairHost}\""
+            buildConfigField "String", "DEPLOYMENT", "\"${deployment}\""
+        }
+    }
+}
+androidComponents {
+    onVariants(selector().withBuildType("pairing")) { variant ->
+        variant.applicationId.set("org.ciepapertracker.pairingtest.dev")
+        variant.outputs.each { output -> output.versionCode.set(3); output.versionName.set("0.7-pairing") }
+    }
+}

@@ -31,7 +31,7 @@ export function LocalTransfer({ files }: { files: LocalFiles }) {
   return (
     <fieldset disabled={busy} className="form">
       <p className="sub">
-        Portable study JSON works with desktop and excludes PDFs and history.
+        Portable study JSON excludes PDFs, attachment references and history.
         Full Android recovery includes deleted history and pending operations.
         Keep these files private.
       </p>

@@ -1,5 +1,7 @@
 # Android roadmap and data recovery
 
+Phases 1–6 passed verification. Phase 7 passed the release regression suite and physical eight-character enrolment. The release retains two deferred physical checks. See the [Phase 7 release verification](android-pairing.md#release-verification).
+
 [Architecture](android-architecture.md) · [Protocol and failure tests](sync-protocol.md) · [Development commands](../README.md#android-branch-development-port-8081)
 
 ## Operating limits
@@ -20,7 +22,7 @@ Use the explicit project, file and environment flags in the README. Before start
 
 ## Independently testable phases
 
-Phases 1–5 are complete. The [read-only prototype](android-prototype.md) is historical. Phase 6 has a [standalone DEV build and physical checklist](android-standalone.md). Stop for review before Phase 7.
+Phases 1–5 are complete. The [read-only prototype](android-prototype.md) is historical. Phase 6 has a [standalone DEV build and physical checklist](android-standalone.md).
 
 ### 1. Inspection and design
 

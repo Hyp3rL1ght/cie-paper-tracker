@@ -1,5 +1,7 @@
 # Synchronisation protocol v1
 
+Phase 7 implements only the pairing exchange, authenticated status and initial snapshot. POST pair begins with a one-use code and nonce, then confirms with an expiring enrollment handle and matching identifier after laptop approval. Continuations use the X-Page header. Both approvals are repeated for credential replacement. The applied cursor stops at the snapshot high-water mark. See the [Phase 7 runbook](android-pairing.md).
+
 Design for one laptop and one Android phone. No sync endpoints exist in Phase 2. See [architecture](android-architecture.md) and [migration and recovery](android-roadmap.md).
 
 ## Guarantees and identity

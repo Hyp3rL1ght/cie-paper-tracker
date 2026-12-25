@@ -26,6 +26,14 @@ final class Recovery {
     static JsonObject header(Store s) {
         JsonObject b = Transfer.portable(s);
         b.addProperty("format", Transfer.FULL);
+        String scope=s.one("SELECT scope FROM sync_baseline");
+        if(scope!=null){
+            b.addProperty("format","cie-android-recovery-v2");
+            b.add("tables",s.tables());
+            b.add("scope",parse(scope));
+            b.addProperty("cursor",Long.parseLong(s.one("SELECT cursor FROM sync_baseline")));
+            b.add("baseline",JSON.fromJson(s.one("SELECT records FROM sync_baseline"),JsonArray.class));
+        }
         b.addProperty("workspace", s.one("SELECT workspace FROM sync_state"));
         b.addProperty("generation", s.generation());
         b.addProperty("seeded", "1".equals(s.one("SELECT seeded FROM sync_state")));
@@ -68,10 +76,12 @@ final class Recovery {
             check(!head.has(name), "Duplicate recovery field");
             head.add(name, JSON.fromJson(input, JsonElement.class));
         }
-        check(Transfer.FULL.equals(string(head, "format")), "Choose a full Android recovery file");
+        boolean paired="cie-android-recovery-v2".equals(string(head,"format"));
+        check(paired || Transfer.FULL.equals(string(head, "format")), "Choose a full Android recovery file");
         long gen = head.get("generation").getAsLong();
         check(gen >= 0 && gen < 9007199254740990L, "Invalid generation");
         s.clear(head.get("seeded").getAsBoolean(), uuid(string(head, "workspace")));
+        if(paired) Bootstrap.install(s,head.getAsJsonObject("scope"),head.get("cursor").getAsLong(),head.getAsJsonArray("baseline"));
         s.sql("UPDATE sync_state SET generation=?", Long.toString(gen));
         s.sql("DELETE FROM device_settings");
         for (JsonElement item : head.getAsJsonArray("settings")) {

@@ -1,5 +1,7 @@
 # Phase 5 laptop journal and recovery
 
+The Phase 7 runner upgrades disposable v2 copies to v3. Registration and temporary challenges live outside the journal. A full JSON replacement revokes registrations in the epoch transaction. Keep the original DEV volume on v1. See the [Phase 7 runbook](android-pairing.md).
+
 This branch is for isolated development. Keep the existing DEV volume and its running image on v1. Leave production closed. Use only disposable synthetic workspaces under ignored storage. Do not rebuild either Compose service from this checkout. The v2 initializer refuses an existing v1 database at `/data` or the repository's default `data` path.
 
 ## Run a disposable workspace

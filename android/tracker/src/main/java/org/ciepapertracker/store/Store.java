@@ -26,7 +26,12 @@ final class Store implements AutoCloseable {
                 initialize(true, uid());
                 sql("PRAGMA user_version=1");
             }
-            check("1".equals(one("PRAGMA user_version")), "Unsupported Android database version");
+            if ("1".equals(one("PRAGMA user_version"))) {
+                verify();
+                sql("CREATE TABLE sync_baseline(singleton INTEGER PRIMARY KEY CHECK(singleton=1),scope TEXT NOT NULL,cursor INTEGER NOT NULL,records TEXT NOT NULL)");
+                sql("PRAGMA user_version=2");
+            }
+            check("2".equals(one("PRAGMA user_version")), "Unsupported Android database version");
             verify();
             sql("COMMIT");
         } catch (RuntimeException e) {
@@ -114,6 +119,7 @@ final class Store implements AutoCloseable {
         sql("UPDATE sync_state SET activation=''");
         sql("DELETE FROM sync_outbox");
         sql("DELETE FROM sync_records");
+        sql("DELETE FROM sync_baseline");
         initialize(seeded, workspace);
     }
     void verify() {
@@ -147,7 +153,7 @@ final class Store implements AutoCloseable {
         return o;
     }
     JsonObject doc(String t, String id) {
-        kind(t);
+        if (!t.equals("attachments")) kind(t);
         String raw = one("SELECT doc FROM " + t + " WHERE id=?", id);
         return raw == null ? null : parse(raw);
     }
@@ -166,8 +172,9 @@ final class Store implements AutoCloseable {
         r.addProperty("revision", revision);
         r.addProperty("deleted", deleted);
         r.addProperty("last", operation);
-        r.addProperty("baseRevision", 0);
-        r.add("base", JsonNull.INSTANCE);
+        JsonObject prior = meta(t,id);
+        r.add("baseRevision", prior == null ? new JsonPrimitive(0) : prior.get("baseRevision"));
+        r.add("base", prior == null ? JsonNull.INSTANCE : prior.get("base"));
         sql("INSERT OR REPLACE INTO sync_records VALUES(?,?,?)", t, id, JSON.toJson(r));
     }
     void dependency(Set<String> deps, String t, String id) {
@@ -242,8 +249,8 @@ final class Store implements AutoCloseable {
         entry.addProperty("id", id);
         entry.addProperty("revision", revision);
         entry.addProperty("action", next == null ? "delete" : old == null ? "create" : "update");
-        entry.addProperty("baseRevision", 0);
-        entry.add("base", JsonNull.INSTANCE);
+        entry.add("baseRevision", meta(t,id).get("baseRevision"));
+        entry.add("base", meta(t,id).get("base"));
         entry.add("document", next);
         entry.add("predecessor", prior == null ? JsonNull.INSTANCE : prior.get("last"));
         entry.add("dependencies", JSON.toJsonTree(deps));

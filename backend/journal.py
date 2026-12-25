@@ -250,3 +250,22 @@ def apply(db, changes, *, group=None, recover=frozenset()):
             db.execute("ROLLBACK TO mutations")
             db.execute("RELEASE mutations")
         raise
+
+
+def registration_schema(db):
+    db.execute("""CREATE TABLE sync_devices(
+        registration TEXT PRIMARY KEY NOT NULL, device TEXT NOT NULL,
+        deployment TEXT NOT NULL, dataset TEXT NOT NULL, epoch TEXT NOT NULL,
+        token_hash TEXT UNIQUE NOT NULL, registered INTEGER NOT NULL,
+        revoked INTEGER, active INTEGER UNIQUE GENERATED ALWAYS AS
+        (CASE WHEN revoked IS NULL THEN 1 END) STORED)""")
+    db.execute("""CREATE TABLE sync_pairing(
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1), challenge TEXT NOT NULL,
+        deployment TEXT NOT NULL, dataset TEXT NOT NULL, epoch TEXT NOT NULL,
+        expires INTEGER NOT NULL, failures INTEGER DEFAULT 0, device TEXT,
+        handle TEXT, match_id TEXT, approved INTEGER DEFAULT 0)""")
+
+
+def revoke(db):
+    db.execute("DELETE FROM sync_pairing")
+    db.execute("UPDATE sync_devices SET revoked=unixepoch() WHERE active=1")

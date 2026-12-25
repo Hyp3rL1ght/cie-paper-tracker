@@ -2,9 +2,13 @@
 
 A single-user, offline study journal for Cambridge International AS and A-level past papers. The six pages cover the dashboard, paper library, marking, topics, analytics and settings. All study records and PDFs stay on your machine.
 
+## Phase 7 · isolated pairing test
+
+Follow the [Phase 7 runbook](docs/android-pairing.md) for disposable startup, shutdown, builds, recovery and verification. The pairing test APK has a separate ID and signer. Eight-character enrolment passed on the approved private route. Physical replacement across distinct devices and live denial from a second peer remain deferred. Keep existing DEV and production resources untouched.
+
 ## Phase 6 · standalone Android DEV
 
-Use the [standalone tracker guide](docs/android-standalone.md) for the DEV APK, installation, offline use, automated tests, CSV transfer, portable JSON and full Android recovery. The phone needs no laptop service. Use synthetic data only. Leave production and the original DEV database untouched. Physical verification passed on the Motorola Edge 60 Fusion. Phase 6 awaits review.
+Use the [standalone tracker guide](docs/android-standalone.md) for the DEV APK, installation, offline use, automated tests, CSV transfer, portable JSON and full Android recovery. The phone needs no laptop service. Use synthetic data only. Leave production and the original DEV database untouched. Physical verification passed on the Motorola Edge 60 Fusion. The marking regression fix also passed physical verification.
 
 ## Phase 5 · disposable laptop databases
 

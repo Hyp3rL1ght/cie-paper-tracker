@@ -312,12 +312,12 @@ function App() {
 const root = createRoot(document.getElementById("root")!);
 async function start() {
   if (!android) return createHttpServices();
-  const {registerPlugin} = await import("@capacitor/core");
+  const {registerPlugin,Capacitor} = await import("@capacitor/core");
   const {createAndroidServices} = await import("./android");
   return createAndroidServices(registerPlugin("Tracker"), () => {
     root.unmount();
     location.reload();
-  });
+  }, Capacitor.isPluginAvailable("Pairing") ? registerPlugin("Pairing") : undefined);
 }
 void start().then(services => root.render(
   <ServiceContext.Provider value={services}><App /></ServiceContext.Provider>

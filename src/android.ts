@@ -34,6 +34,7 @@ export interface NativeStore {
 export function createAndroidServices(
   native: NativeStore,
   replace: () => void,
+  pairing?: {run(request: Record<string, unknown>): Promise<import("./repository").PairInfo>},
 ): Services {
   const listeners = new Set<(c: Change) => void>();
   const versions = new WeakMap<Entity, number>();
@@ -90,6 +91,13 @@ export function createAndroidServices(
     throw Error("Unavailable in the offline tracker");
   };
   return {
+    pairing: pairing ? async request => {
+      check();
+      const result = await pairing.run({...request, activation});
+      check();
+      if (result.replaced) invalidate();
+      return result;
+    } : undefined,
     tracker: {
       async loadState() {
         await ready;

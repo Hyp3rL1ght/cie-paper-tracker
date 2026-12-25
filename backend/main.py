@@ -19,11 +19,17 @@ from .models import MODELS
 
 @asynccontextmanager
 async def lifespan(app):
+    if os.getenv("PAIR_DEPLOYMENT"):
+        pairing.config()
     store.initialize()
     yield
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+if os.getenv("PAIR_DEPLOYMENT"):
+    from . import pairing
+
+    pairing.install_admin(app)
 LOCAL_HOST = re.compile(r"(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?")
 TAILSCALE_HOST = os.getenv("TRACKER_TAILSCALE_HOST", "")
 TAILSCALE_ORIGIN = os.getenv("TRACKER_TAILSCALE_ORIGIN", "")
@@ -288,7 +294,7 @@ async def ingest(fmt: str, request: Request, apply: bool = False):
     transfer.release_unused(removed)
     if fmt == "json" and apply:
         with store.database() as db:
-            recovery.verify(db, store.ROOT, 2)
+            recovery.verify(db, store.ROOT, len(store.MIGRATIONS))
     if fmt == "csv":
         response = JSONResponse(stats)
         if token:

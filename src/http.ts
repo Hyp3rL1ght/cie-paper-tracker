@@ -34,6 +34,11 @@ export function createHttpServices(): Services {
     });
   }
   return {
+    pairing: typeof location !== "undefined" && location.hostname === "127.0.0.1" && location.search === "?pairing"
+      ? request => api("pairing-admin", {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify(request),
+        }) : undefined,
     tracker: {
       loadState: () => api<DB>("state"),
       subscribe(listener) {

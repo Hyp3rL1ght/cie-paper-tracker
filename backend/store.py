@@ -37,7 +37,7 @@ def migrate_v2(db):
     journal.baseline(db)
 
 
-MIGRATIONS = (domain.create_v1, migrate_v2)
+MIGRATIONS = (domain.create_v1, migrate_v2, journal.registration_schema)
 
 
 def initialize():
@@ -63,7 +63,7 @@ def initialize():
         if version:
             if ROOT.resolve() in (Path("/data"), Path("data").resolve()):
                 raise RuntimeError(
-                    "Phase 5 requires a disposable v1 copy outside the live data path"
+                    "Migration requires a disposable copy outside the live data path"
                 )
             recovery.capture(db, ROOT)
         for target in range(version + 1, len(MIGRATIONS) + 1):

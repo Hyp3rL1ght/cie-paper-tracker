@@ -13,7 +13,7 @@ public final class Tracker implements AutoCloseable {
     final File root;
     private Review review;
     private File selected;
-    private void discard() {
+    void discard() {
         if (review != null && review.file != null && review.file.getName().endsWith(".part"))
             review.file.delete();
         review = null;
@@ -104,7 +104,7 @@ public final class Tracker implements AutoCloseable {
             }
     }
     Runnable beforeBackup = () -> {};
-    private void protect() throws IOException {
+    void protect() throws IOException {
         beforeBackup.run();
         long bytes =
             Long.parseLong(s.one("SELECT page_count*page_size FROM pragma_page_count,pragma_page_size"));

@@ -165,9 +165,11 @@ def restore(db, payload, apply):
         for kind, items in tables.items():
             for item in items:
                 domain.insert(db, kind, item)
+        if db.execute("pragma user_version").fetchone()[0] >= 3:
+            journal.revoke(db)
         db.execute("UPDATE sync_dataset SET epoch=?", (journal.uid(),))
         journal.baseline(db)
-        recovery.verify(db, store.ROOT, 2)
+        recovery.verify(db, store.ROOT, db.execute("pragma user_version").fetchone()[0])
     return {"records": sum(map(len, tables.values())), "attachments": len(verified)}
 
 

@@ -24,7 +24,9 @@ final class Transfer {
     static JsonObject portable(Store s) {
         JsonObject b = new JsonObject();
         b.addProperty("format", PORTABLE);
-        b.add("tables", s.tables());
+        JsonObject tables=s.tables();
+        tables.add("attachments",new JsonArray());
+        b.add("tables",tables);
         b.add("files", new JsonObject());
         return b;
     }

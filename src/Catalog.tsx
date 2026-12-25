@@ -1,3 +1,4 @@
+import { Pairing } from "./Pairing";
 import { LocalTransfer } from "./LocalTransfer";
 import { useServices } from "./Services";
 import type { ImportFormat } from "./repository";
@@ -506,6 +507,7 @@ export function Settings({
 }) {
   const [section, S] = useState(""),
     [editor, E] = useState<{ k: CatalogTable; item?: Entity } | null>(null);
+  const {pairing} = useServices();
   const groups = [
     ["subjects", "Subjects", "Syllabus codes and subject names", BookOpen],
     [
@@ -531,6 +533,13 @@ export function Settings({
   ] as const;
   return (
     <div className="settings">
+      {pairing && <section className="panel">
+        <button className="settingRow" aria-expanded={section==="pairing"}
+          onClick={()=> S(section==="pairing"?"":"pairing")}>
+          <Layers/><span><b>Device pairing</b><small>Private DEV laptop · initial snapshot only</small></span><ChevronRight/>
+        </button>
+        {section==="pairing" && <Pairing run={pairing}/>}
+      </section>}
       {groups.map(([k, title, desc, Icon]) => (
         <section className="panel" key={k}>
           <button

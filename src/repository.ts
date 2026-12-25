@@ -73,7 +73,18 @@ export interface LocalFiles {
   points(): Promise<string[]>;
 }
 
+export type PairInfo = {
+  endpoint?: string; device?: string; candidate?: string; dataset?: string;
+  match?: string; registration?: string; code?: string; message?: string;
+  eligible?: boolean; registered?: boolean; bootstrap?: boolean;
+  preview?: string; replaced?: boolean; expires?: number;
+};
+export type PairRequest = Pick<PairInfo, "match" | "registration" | "candidate"> & {
+  action: "inspect" | "issue" | "cancel" | "approve" | "revoke" | "begin" |
+          "confirm" | "unpair" | "check" | "preview" | "activate";
+};
 export interface Services {
+  pairing?: (request: PairRequest) => Promise<PairInfo>;
   local?: LocalFiles;
   tracker: TrackerRepository;
   attachments: AttachmentService;

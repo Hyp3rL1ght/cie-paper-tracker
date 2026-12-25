@@ -92,8 +92,10 @@ def check_schema(db, version):
 
     with closing(sqlite3.connect(":memory:")) as reference:
         domain.schema(reference)
-        if version == 2:
+        if version >= 2:
             journal.schema(reference)
+        if version == 3:
+            journal.registration_schema(reference)
         if objects(reference) != objects(db):
             raise RuntimeError(
                 "Unexpected tracker schema. Check version and recovery copy."
@@ -126,7 +128,7 @@ def verify(db, root, version):
                 "topics": [r["topic"] for r in item.get("rows", [])],
             }
         manifest[kind] = records
-    if version == 2:
+    if version >= 2:
         verify_history(db, manifest)
     return manifest
 
@@ -199,7 +201,7 @@ def write_file(path, data):
 def capture(db, root):
     """Caller holds BEGIN IMMEDIATE. Backup via a separate read-only connection."""
     version = db.execute("pragma user_version").fetchone()[0]
-    if version not in (1, 2) or not db.in_transaction:
+    if version not in (1, 2, 3) or not db.in_transaction:
         raise RuntimeError("Backup requires a locked tracker database")
     original = verify(db, root, version)
     database = root / "tracker.sqlite3"
@@ -252,7 +254,7 @@ def capture(db, root):
             "version": version,
             "records": original,
             "counts": {k: len(v) for k, v in original.items()},
-            "scope": journal.scope(db) if version == 2 else None,
+            "scope": journal.scope(db) if version >= 2 else None,
             "files": file_hashes(output),
         }
         write_file(output / "manifest.json", json.dumps(manifest).encode())

@@ -1,6 +1,8 @@
 # Phase 6 · Standalone Android DEV tracker
 
-Use branch `feature/android-offline-sync` and disposable synthetic records only. Leave production and the original DEV container and volume closed to these checks. No Compose project, proxy or laptop service is required. Physical checks passed on one phone. Phase 6 awaits review.
+Phase 6 and its marking correction passed verification. Pairing tests use a separate package and signing key. Keep this installed DEV workspace unchanged. See the [Phase 7 runbook](android-pairing.md).
+
+Use branch `feature/android-offline-sync` and disposable synthetic records only. Leave production and the original DEV container and volume closed to these checks. No Compose project, proxy or laptop service is required. Physical checks passed on one phone.
 
 ## Build and host checks
 

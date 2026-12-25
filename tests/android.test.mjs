@@ -207,3 +207,40 @@ test("a newer external commit during a delayed draft save forces reconciliation"
   await saving;
   assert.deepEqual(events, [{ type: "refresh" }]);
 });
+
+test("pairing never refreshes the editor and activation retires the adapter", async () => {
+  const calls = [];
+  let retired = 0;
+  const service = createAndroidServices({
+    run: async () => snapshot(),
+    addListener: async () => ({ remove() {} }),
+  }, () => retired++, {
+    run: async request => {
+      assert.equal(request.activation, "original");
+      return { replaced: request.action === "activate" };
+    },
+  });
+  await service.tracker.loadState();
+  service.tracker.subscribe(c => calls.push(c));
+  for (const action of ["inspect","check","confirm","preview","unpair"]) {
+    await service.pairing({ action });
+  }
+  assert.deepEqual(calls, []);
+  assert.equal(retired, 0);
+  await service.pairing({ action: "activate" });
+  assert.equal(retired, 1);
+  await assert.rejects(service.pairing({ action: "inspect" }));
+});
+
+test("pairing transport stays scoped to the test build", () => {
+  const root = "android/app/src/pairing/";
+  const java = root + "java/org/ciepapertracker/dev/";
+  const manifest = readFileSync(root + "AndroidManifest.xml","utf8");
+  assert.deepEqual(manifest.match(/android\.permission\.\w+/g),["android.permission.INTERNET"]);
+  const config = JSON.parse(readFileSync("capacitor.config.json","utf8"));
+  assert.equal(config.plugins.CapacitorHttp.disabled,true);
+  const source = readFileSync(java+"Transport.java","utf8");
+  assert.match(source,/setInstanceFollowRedirects\(false\)/);
+  assert.doesNotMatch(source,/setHostnameVerifier|setSSLSocketFactory|\/push|\/changes|\/ack/);
+  assert.match(readFileSync(java+"Vault.java","utf8"),/AndroidKeyStore/);
+});

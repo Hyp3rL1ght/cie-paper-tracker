@@ -147,7 +147,7 @@ class Migration(Isolated):
         store.initialize()
         self.assertEqual(analytics(main.state()), before)
         with store.database() as db:
-            self.assertEqual(recovery.verify(db, self.root, 2), self.manifest)
+            self.assertEqual(recovery.verify(db, self.root, 3), self.manifest)
             self.assertEqual(domain.snapshot(db), self.original)
             first = history(db)
             self.assertEqual(len(first[1]), sum(map(len, self.original.values())))
@@ -280,7 +280,7 @@ class Journal(Isolated):
 
     def state(self):
         with store.database() as db:
-            recovery.verify(db, self.root, 2)
+            recovery.verify(db, self.root, 3)
             return domain.snapshot(db), history(db)
 
     def test_duplicate_concurrency_and_changed_groups(self):
@@ -453,7 +453,7 @@ class Journal(Isolated):
         with self.assertRaises(FileExistsError):
             recovery.restore_copy(point, target)
         with closing(sqlite3.connect(target / "tracker.sqlite3")) as copy:
-            recovery.verify(copy, target, 2)
+            recovery.verify(copy, target, 3)
             self.assertEqual((domain.snapshot(copy), history(copy)), before)
         (point / "portable.json").write_bytes(b"bad")
         with self.assertRaisesRegex(RuntimeError, "checksum"):
@@ -590,7 +590,7 @@ class Transfers(Isolated):
                     ).fetchone(),
                     (stats["added"], 1),
                 )
-                recovery.verify(db, store.ROOT, 2)
+                recovery.verify(db, store.ROOT, 3)
 
     def test_mistake_resolution_and_threshold_cache_history(self):
         from backend import cambridge
@@ -625,4 +625,4 @@ class Transfers(Isolated):
                 ).fetchone(),
                 (2,),
             )
-            recovery.verify(db, store.ROOT, 2)
+            recovery.verify(db, store.ROOT, 3)

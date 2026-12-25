@@ -150,6 +150,26 @@ public class TrackerTest {
         assertEquals(restored, dump());
     }
     @Test
+    public void staleEditorCannotOverwriteAnotherConnection() throws Exception {
+        try (Tracker other = new Tracker(temp.getRoot())) {
+            JsonObject original = first("subjects");
+            JsonObject competing = original.deepCopy();
+            competing.addProperty("name", "Saved by the other editor");
+            JsonObject late = original.deepCopy();
+            late.addProperty("name", "Stale editor draft");
+            JsonObject delayed = write("subjects", late, original);
+
+            other.execute(write("subjects", competing, original), null);
+            JsonObject afterSave = dump();
+            IllegalArgumentException rejected = assertThrows(IllegalArgumentException.class,
+                () -> db.execute(delayed, null));
+            assertEquals("Record changed or deleted. Review before saving.", rejected.getMessage());
+            assertEquals(afterSave, dump());
+            assertEquals(competing, first("subjects"));
+            assertEquals(1, afterSave.getAsJsonArray("operations").size());
+        }
+    }
+    @Test
     public void staleReviews() throws Exception {
         seed();
         String id = string(first("papers"), "id");
@@ -394,5 +414,146 @@ public class TrackerTest {
         JsonObject first = ops.get(9).getAsJsonObject(), second = ops.get(10).getAsJsonObject();
         assertEquals(first.get("transaction"), second.get("transaction"));
         assertEquals(first.get("operation"), second.getAsJsonArray("dependencies").get(0));
+    }
+    JsonObject remoteScope() {
+        JsonObject scope = new JsonObject();
+        scope.addProperty("dataset", uid());
+        scope.addProperty("epoch", uid());
+        scope.addProperty("environment", "dev");
+        scope.addProperty("protocol", 1);
+        scope.addProperty("deployment", "a".repeat(32));
+        scope.addProperty("endpoint", "https://example.test.ts.net:8443");
+        return scope;
+    }
+    JsonArray snapshot() {
+        JsonObject tables = parse(fixture).getAsJsonObject("tables");
+        JsonObject attachment = new JsonObject();
+        attachment.addProperty("paper", string(tables.getAsJsonArray("papers").get(0).getAsJsonObject(), "id"));
+        attachment.addProperty("id", uid());
+        attachment.addProperty("name", "test.pdf");
+        attachment.addProperty("role", "Mark scheme");
+        attachment.addProperty("digest", "a".repeat(64));
+        tables.getAsJsonArray("attachments").add(attachment);
+        JsonArray rows = new JsonArray();
+        for (String t : TABLES) {
+            for (JsonElement e : tables.getAsJsonArray(t)) {
+                JsonObject d = e.getAsJsonObject(), r = new JsonObject();
+                r.addProperty("table", t);
+                r.addProperty("id", string(d, "id"));
+                r.addProperty("sequence", rows.size() + 1);
+                r.addProperty("revision", 3);
+                r.addProperty("deleted", false);
+                r.add("parent", parent(t) == null ? JsonNull.INSTANCE : d.get(key(t)));
+                r.add("document", d);
+                rows.add(r);
+            }
+        }
+        JsonObject deleted = rows.get(0).getAsJsonObject().deepCopy();
+        deleted.addProperty("id", uid());
+        deleted.addProperty("sequence", rows.size() + 1);
+        deleted.addProperty("deleted", true);
+        deleted.add("document", JsonNull.INSTANCE);
+        rows.add(deleted);
+        return rows;
+    }
+    @Test
+    public void bootstrapThenOfflineCascadeAndRecovery() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.State state = Bootstrap.state(db);
+        Bootstrap.validate(temp.newFile(), scope, rows.size(), rows);
+        Bootstrap.activate(db, state, scope, rows.size(), rows);
+        assertNotEquals(db.s.activation(), state.activation());
+        assertEquals("0", db.s.one("SELECT count(*) FROM sync_outbox"));
+        assertEquals(1, db.s.tables().getAsJsonArray("attachments").size());
+        assertEquals(0, Transfer.portable(db.s).getAsJsonObject("tables").getAsJsonArray("attachments").size());
+        JsonObject old = first("subjects"), edited = old.deepCopy();
+        edited.addProperty("name", "Offline");
+        db.execute(write("subjects", edited, old), null);
+        JsonObject op = dump().getAsJsonArray("operations").get(0).getAsJsonObject();
+        assertEquals(3, op.get("baseRevision").getAsInt());
+        assertEquals(old, op.get("base"));
+        cascade();
+        JsonObject exported = dump();
+        assertEquals("cie-android-recovery-v2", string(exported, "format"));
+        apply(preview("recovery", exported.toString()));
+        reopen();
+        assertEquals(exported.get("records"), dump().get("records"));
+        assertEquals(exported.get("operations"), dump().get("operations"));
+        assertEquals(scope, Bootstrap.state(db).scope());
+        assertFalse(Bootstrap.state(db).fresh());
+    }
+    @Test
+    public void interruptedOrStaleActivation() throws Exception {
+        JsonObject before = dump();
+        Bootstrap.State initial = Bootstrap.state(db);
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        rows.add(rows.get(0));
+        assertThrows(Exception.class, () -> Bootstrap.activate(db, initial, scope, rows.size(), rows));
+        reopen();
+        assertEquals(before, dump());
+        rows.remove(rows.size() - 1);
+        seed();
+        JsonObject history = dump();
+        assertThrows(Exception.class, () -> Bootstrap.activate(db, initial, scope, rows.size(), rows));
+        assertEquals(history, dump());
+        assertFalse(Bootstrap.state(db).fresh());
+    }
+    @Test
+    public void concurrentEditMakesReviewedActivationStale() throws Exception {
+        Bootstrap.State reviewed = Bootstrap.state(db);
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.validate(temp.newFile(), scope, rows.size(), rows);
+
+        JsonObject original = first("subjects"), edit = original.deepCopy();
+        edit.addProperty("name", "Saved during preview");
+        JsonObject request = write("subjects", edit, original);
+        CountDownLatch writeInProgress = new CountDownLatch(1);
+        CountDownLatch activationStarted = new CountDownLatch(1);
+        try (Tracker other = new Tracker(temp.getRoot());
+             ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            other.s.checkpoint = () -> {
+                writeInProgress.countDown();
+                try {
+                    assertTrue(activationStarted.await(3, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
+            };
+            Future<JsonObject> saved = pool.submit(() -> other.execute(request, null));
+            assertTrue(writeInProgress.await(3, TimeUnit.SECONDS));
+            Future<IllegalArgumentException> rejected = pool.submit(() -> {
+                activationStarted.countDown();
+                return assertThrows(IllegalArgumentException.class,
+                    () -> Bootstrap.activate(db, reviewed, scope, rows.size(), rows));
+            });
+            assertTrue(saved.get(8, TimeUnit.SECONDS).get("changed").getAsBoolean());
+            assertEquals("Workspace changed", rejected.get(8, TimeUnit.SECONDS).getMessage());
+        }
+        JsonObject afterEdit = dump();
+        reopen();
+        assertEquals(afterEdit, dump());
+        assertEquals(edit, first("subjects"));
+        assertEquals(1, afterEdit.getAsJsonArray("operations").size());
+        Bootstrap.State state = Bootstrap.state(db);
+        assertEquals(reviewed.activation(), state.activation());
+        assertEquals(reviewed.generation() + 1, state.generation());
+        assertNull(state.scope());
+        assertEquals(0, state.cursor());
+    }
+    @Test
+    public void upgradeWithUnsentHistory() throws Exception {
+        seed();
+        cascade();
+        JsonObject history = dump();
+        db.s.sql("DROP TABLE sync_baseline");
+        db.s.sql("PRAGMA user_version=1");
+        reopen();
+        assertEquals(history, dump());
+        assertEquals("2", db.s.one("PRAGMA user_version"));
+        assertFalse(Bootstrap.state(db).fresh());
     }
 }
