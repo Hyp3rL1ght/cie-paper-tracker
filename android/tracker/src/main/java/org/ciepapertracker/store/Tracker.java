@@ -67,14 +67,21 @@ public final class Tracker implements AutoCloseable {
         return new File(root, name);
     }
     public synchronized JsonObject select(JsonObject request, InputStream stream) throws IOException {
+        return select(request, stream, SyncRunner.pickerTicket());
+    }
+    public synchronized JsonObject select(JsonObject request, InputStream stream, long ticket) throws IOException {
+        // Provider IO must not hold the process-wide gate. Check again when admitting the preview.
+        return selectFile(request, stream, ticket);
+    }
+    private JsonObject selectFile(JsonObject request, InputStream stream, long ticket) throws IOException {
         if (!"recovery".equals(string(request, "format")))
-            return execute(request, read(stream));
+            return execute(request, read(stream), ticket);
         selected = File.createTempFile("import-", ".part", root);
         try {
             try (OutputStream out = new FileOutputStream(selected)) {
                 copy(stream, out);
             }
-            return execute(request, null);
+            return execute(request, null, ticket);
         } finally {
             if (review == null || review.file != selected)
                 selected.delete();
@@ -177,6 +184,22 @@ public final class Tracker implements AutoCloseable {
         return true;
     }
     public synchronized JsonObject execute(JsonObject request, String input) throws IOException {
+        return execute(request, input, null);
+    }
+    private JsonObject execute(JsonObject request, String input, Long ticket) throws IOException {
+        SyncRunner.GATE.lock();
+        try {
+            String action = string(request, "action");
+            if (ticket != null)
+                SyncRunner.checkPicker(ticket);
+            if (!Set.of("load", "points", "cancel", "impact").contains(action))
+                SyncRunner.idle();
+            return transact(request, input);
+        } finally {
+            SyncRunner.GATE.unlock();
+        }
+    }
+    private JsonObject transact(JsonObject request, String input) throws IOException {
         s.touched.clear();
         s.sql("BEGIN IMMEDIATE");
         try {

@@ -11,6 +11,7 @@ import com.google.gson.*;
 import java.io.*;
 import java.util.concurrent.*;
 import org.ciepapertracker.store.Tracker;
+import org.ciepapertracker.store.SyncRunner;
 
 @CapacitorPlugin(name = "Tracker")
 public class TrackerPlugin extends Plugin {
@@ -21,6 +22,14 @@ public class TrackerPlugin extends Plugin {
     public void run(PluginCall call) {
         String action = call.getString("action", "");
         if (action.equals("preview") || action.equals("export")) {
+            if (action.equals("preview")) {
+                try {
+                    call.getData().put("pickerTicket", SyncRunner.pickerTicket());
+                } catch (IllegalArgumentException busy) {
+                    call.reject(busy.getMessage());
+                    return;
+                }
+            }
             boolean save = action.equals("export");
             Intent intent = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -67,7 +76,7 @@ public class TrackerPlugin extends Plugin {
                 JsonObject result;
                 if (uri != null)
                     try (InputStream stream = getContext().getContentResolver().openInputStream(uri)) {
-                        result = tracker.select(request, stream);
+                        result = tracker.select(request, stream, request.get("pickerTicket").getAsLong());
                     }
                 else
                     result = tracker.execute(request, null);

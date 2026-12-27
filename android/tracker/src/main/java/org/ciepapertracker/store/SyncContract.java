@@ -10,7 +10,7 @@ import java.util.*;
 
 import static org.ciepapertracker.store.Domain.*;
 
-final class SyncContract {
+public final class SyncContract {
     static final long SAFE = 9007199254740991L;
 
     static long counter(JsonElement value) {
@@ -21,7 +21,7 @@ final class SyncContract {
         return n;
     }
 
-    static byte[] canonical(JsonElement value) {
+    public static byte[] canonical(JsonElement value) {
         StringBuilder out = new StringBuilder();
         encode(value, out);
         String text = out.toString();
@@ -107,25 +107,50 @@ final class SyncContract {
     }
 
     static JsonElement parse(byte[] raw) throws IOException {
+        JsonElement value = parseStrict(raw);
+        check(Arrays.equals(canonical(value), raw), "Expected canonical UTF-8 JSON");
+        return value;
+    }
+
+    /** Responses use strict JSON with the server's serialization, independent of JCS requests. */
+    public static JsonObject response(byte[] raw) throws IOException {
+        JsonElement value = parseStrict(raw);
+        check(value.isJsonObject(), "Expected a JSON response object");
+        return value.getAsJsonObject();
+    }
+
+    private static JsonElement parseStrict(byte[] raw) throws IOException {
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString();
         try (JsonReader in = new JsonReader(new StringReader(text))) {
             in.setStrictness(Strictness.STRICT);
-            JsonElement value = read(in);
-            check(in.peek() == JsonToken.END_DOCUMENT && Arrays.equals(canonical(value), raw),
-                "Expected canonical UTF-8 JSON");
+            JsonElement value = read(in, 0);
+            check(in.peek() == JsonToken.END_DOCUMENT, "Invalid JSON");
             return value;
         }
     }
 
-    private static JsonElement read(JsonReader in) throws IOException {
+    private static String unicode(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (Character.isHighSurrogate(c)) {
+                check(i + 1 < value.length() && Character.isLowSurrogate(value.charAt(++i)), "Invalid Unicode");
+            } else {
+                check(!Character.isLowSurrogate(c), "Invalid Unicode");
+            }
+        }
+        return value;
+    }
+
+    private static JsonElement read(JsonReader in, int depth) throws IOException {
+        check(depth <= 100, "JSON nesting exceeds sync limit");
         return switch (in.peek()) {
             case BEGIN_OBJECT -> {
                 JsonObject object = new JsonObject();
                 in.beginObject();
                 while (in.hasNext()) {
-                    String key = in.nextName();
+                    String key = unicode(in.nextName());
                     check(!object.has(key), "Duplicate JSON member");
-                    object.add(key, read(in));
+                    object.add(key, read(in, depth + 1));
                 }
                 in.endObject();
                 yield object;
@@ -133,12 +158,16 @@ final class SyncContract {
             case BEGIN_ARRAY -> {
                 JsonArray array = new JsonArray();
                 in.beginArray();
-                while (in.hasNext()) array.add(read(in));
+                while (in.hasNext()) array.add(read(in, depth + 1));
                 in.endArray();
                 yield array;
             }
-            case STRING -> new JsonPrimitive(in.nextString());
-            case NUMBER -> new JsonPrimitive(new BigDecimal(in.nextString()));
+            case STRING -> new JsonPrimitive(unicode(in.nextString()));
+            case NUMBER -> {
+                BigDecimal number = new BigDecimal(in.nextString());
+                check(Double.isFinite(number.doubleValue()), "Invalid JSON number");
+                yield new JsonPrimitive(number);
+            }
             case BOOLEAN -> new JsonPrimitive(in.nextBoolean());
             case NULL -> {
                 in.nextNull();

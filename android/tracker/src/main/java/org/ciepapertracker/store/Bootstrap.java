@@ -95,22 +95,33 @@ public final class Bootstrap {
     public static String activate(
         Tracker tracker, State expected, JsonObject scope, long cursor, JsonArray rows) throws IOException {
         synchronized (tracker) {
-            Store s = tracker.s;
-            s.sql("BEGIN IMMEDIATE");
+            SyncRunner.GATE.lock();
             try {
-                check(expected.fresh() && expected.equals(state(tracker)), "Workspace changed");
-                tracker.protect();
-                s.clear(false, uid());
-                install(s, scope, cursor, rows);
-                s.sql("UPDATE sync_state SET generation=generation+1");
-                String activation = s.activation();
-                s.sql("COMMIT");
-                tracker.discard();
-                return activation;
-            } catch (IOException | RuntimeException | Error e) {
-                s.sql("ROLLBACK");
-                throw e;
+                SyncRunner.idle();
+                return activateLocked(tracker, expected, scope, cursor, rows);
+            } finally {
+                SyncRunner.GATE.unlock();
             }
+        }
+    }
+
+    private static String activateLocked(
+        Tracker tracker, State expected, JsonObject scope, long cursor, JsonArray rows) throws IOException {
+        Store s = tracker.s;
+        s.sql("BEGIN IMMEDIATE");
+        try {
+            check(expected.fresh() && expected.equals(state(tracker)), "Workspace changed");
+            tracker.protect();
+            s.clear(false, uid());
+            install(s, scope, cursor, rows);
+            s.sql("UPDATE sync_state SET generation=generation+1");
+            String activation = s.activation();
+            s.sql("COMMIT");
+            tracker.discard();
+            return activation;
+        } catch (IOException | RuntimeException | Error e) {
+            s.sql("ROLLBACK");
+            throw e;
         }
     }
 }

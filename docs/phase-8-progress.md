@@ -55,3 +55,15 @@ Push accepted report envelopes at one byte below and exactly 1 MiB and 16 MiB, r
 The Stage 8.2 server gate passed on isolated laptop fixtures. The [laptop exchange runbook](phase-8-laptop-exchange.md) pins the wire shape, exact test commands, developer trace and hold recovery rehearsal. `graphify update .` refreshed the existing local code graph and the Stage 8.2 symbols were verified against current source. Graphify fell back to sequential extraction and reported partial Gradle-script coverage. No Android source was changed in this stage.
 
 **Review boundary.** The server contract is ready for Stage 8.3 after review. Android runner, reauthentication and cancellation integration, manual conflict decisions, live HTTPS routing, physical tests and production rollout remain outside this checkpoint. No existing workspace, listener configuration or installed app was modified.
+
+## Stage 8.3 · Native manual exchange (in progress)
+
+Base is `0fc48b9`. Use only synthetic workspaces. The ignored learning files and the installed DEV builds are outside this work.
+
+### Milestone A · Ownership and bounded transport
+
+`SyncRunner` provides the process-wide gate, activation fence, one supervised request per owner and idempotent cancellation. Tracker transactions and bootstrap activation use that gate. Picker previews carry a native ticket and cannot apply after an intervening run. The private incremental transport uses the provisioned HTTPS endpoint, a fixed route allowlist, JCS request bodies, bounded reads and strict JSON responses. Its request worker can be detached on timeout or cancellation. No bridge action invokes incremental exchange at this milestone.
+
+Verification used `SyncRunnerTest` and `SyncContractTest`. Tests covered separate connections, competing starts, stale picker callbacks, bounded timeout, a worker ignoring interruption, edit after cancellation and late cleanup fencing. Offline Gradle reproduced the wildcard IP failure inside the sandbox. The approved unsandboxed run passed `:tracker:test :app:assembleDebug :app:lintDebug` on the base. The milestone compiled with `:app:compilePairingJavaWithJavac` and its focused Gradle tests passed. No APK was installed. A signed PAIRING APK and live TLS transfer were not checked.
+
+Resume with frozen-group persistence and receipt application in a separate `SyncStore` module. Read the approved plan's native runner and replay sections, the laptop wire reference and the existing Delivery verifier before adding write paths. Continue with atomic remote group application, conflict handling, reauthentication, acknowledgement and manual bridge wiring. Keep runner activation unavailable until those behaviors are integrated and tested.
