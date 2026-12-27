@@ -95,7 +95,9 @@ Open **[localhost:8080](http://localhost:8080)**. The first build downloads depe
 
 SQLite, PDFs and pre-restore backups live under `/data` in the Compose-managed `tracker-data` named volume. Use the same project directory and Compose project name on subsequent starts. **Removing the volume deletes its contents.**
 
-**Update** by downloading a full backup in Settings, putting the reviewed application update in the project directory, then running `docker compose up --build -d` again. The server applies versioned SQLite migrations during startup.
+**Update** by downloading a full backup in Settings, putting the reviewed application update in the project directory, then running `docker compose up --build -d` again. The server applies versioned SQLite migrations during startup. The Android sync development branch protects existing laptop data by requiring migrations to run on a disposable copy outside the live data path. See [laptop journal and recovery](docs/laptop-journal.md) and the [Phase 8 verification record](docs/phase-8-progress.md).
+
+For isolated exchange development and held PDF recovery, see the [Stage 8.2 runbook](docs/phase-8-laptop-exchange.md).
 
 ## Private access with Tailscale Serve
 

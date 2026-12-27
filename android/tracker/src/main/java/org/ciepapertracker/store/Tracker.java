@@ -43,7 +43,15 @@ public final class Tracker implements AutoCloseable {
         check(s.activation().equals(activation), "Workspace replaced. Reload before editing.");
     }
     public synchronized void export(String activation, String format, OutputStream out) throws IOException {
-        active(activation);
+        s.sql("BEGIN");
+        try {
+            active(activation);
+            exportSnapshot(format, out);
+        } finally {
+            s.sql("ROLLBACK");
+        }
+    }
+    private void exportSnapshot(String format, OutputStream out) throws IOException {
         check(format.matches("csv|json|recovery"), "Unknown export");
         if (format.equals("recovery")) {
             Recovery.write(s, out);
@@ -137,10 +145,10 @@ public final class Tracker implements AutoCloseable {
                 result = new JsonObject();
                 result.addProperty("records",
                     stage.one("SELECT count(*) FROM sync_records WHERE json_extract(doc,'$.deleted')=0"));
-                result.addProperty("pending", stage.one("SELECT count(*) FROM sync_outbox"));
+                result.addProperty("pending", Delivery.outstanding(stage));
                 result.addProperty("replacing",
                     s.one("SELECT count(*) FROM sync_records WHERE json_extract(doc,'$.deleted')=0"));
-                result.addProperty("replacingPending", s.one("SELECT count(*) FROM sync_outbox"));
+                result.addProperty("replacingPending", Delivery.outstanding(s));
             }
         } else {
             s.sql("SAVEPOINT review");

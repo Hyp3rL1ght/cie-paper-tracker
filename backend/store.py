@@ -12,13 +12,13 @@ ROOT = Path(os.environ.get("TRACKER_DATA", "data")).resolve()
 
 
 @contextmanager
-def database():
+def database(*, write=True):
     ROOT.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(ROOT / "tracker.sqlite3", timeout=20)
     try:
         db.execute("pragma foreign_keys=on")
         db.execute("pragma recursive_triggers=on")
-        db.execute("begin immediate")
+        db.execute("begin immediate" if write else "begin")
         yield db
         db.commit()
     except BaseException:
@@ -37,7 +37,12 @@ def migrate_v2(db):
     journal.baseline(db)
 
 
-MIGRATIONS = (domain.create_v1, migrate_v2, journal.registration_schema)
+MIGRATIONS = (
+    domain.create_v1,
+    migrate_v2,
+    journal.registration_schema,
+    journal.delivery_schema,
+)
 
 
 def initialize():
@@ -68,13 +73,20 @@ def initialize():
             recovery.capture(db, ROOT)
         for target in range(version + 1, len(MIGRATIONS) + 1):
             before = recovery.verify(db, ROOT, target - 1) if target > 1 else None
+            history = recovery.history_digest(db, target - 1)
             MIGRATIONS[target - 1](db)
             after = recovery.verify(db, ROOT, target)
+            if history != recovery.history_digest(db, target - 1):
+                raise RuntimeError("Migration changed sync history")
             if before is not None and before != after:
                 raise RuntimeError("Migration changed study documents")
             db.execute(f"pragma user_version={target}")
+        history = recovery.history_digest(db, len(MIGRATIONS))
     with database() as db:
-        if recovery.verify(db, ROOT, len(MIGRATIONS)) != after:
+        if (
+            recovery.history_digest(db, len(MIGRATIONS)) != history
+            or recovery.verify(db, ROOT, len(MIGRATIONS)) != after
+        ):
             raise RuntimeError(
                 "Post-migration verification failed. Preserve the recovery point."
             )

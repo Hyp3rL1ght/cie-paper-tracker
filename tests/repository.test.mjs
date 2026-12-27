@@ -15,8 +15,8 @@ function harness(t) {
     assert.ok(reply, "Unexpected request " + url);
     return reply;
   });
-  function respond(value, status = 200) {
-    replies.push(Response.json(value, { status }));
+  function respond(value, status = 200, headers = {}) {
+    replies.push(Response.json(value, { status, headers }));
   }
   return { ...services, changes, calls, unsubscribe, respond };
 }
@@ -29,7 +29,7 @@ test("HTTP snapshots, draft creation, optimistic editing and completion", async 
   assert.deepEqual(await tracker.loadState(), { attempts: [] });
   respond(draft);
   await tracker.saveRecord("attempts", draft, null);
-  respond(completed);
+  respond(completed, 200, { "X-Tracker-Revision": "epoch.2" });
   await tracker.saveRecord("attempts", completed, draft);
   assert.equal(calls[0].url, "/api/state");
   assert.equal(calls[1].url, "/api/records/attempts/a");
@@ -44,7 +44,7 @@ test("HTTP snapshots, draft creation, optimistic editing and completion", async 
   unsubscribe();
   respond({ deleted: true });
   await tracker.deleteRecord("attempts", "a");
-  assert.equal(calls[4].url, "/api/records/attempts/a?confirm=true");
+  assert.equal(calls[4].url, "/api/records/attempts/a?confirm=true&revision=epoch.2");
   assert.equal(calls[4].method, "DELETE");
   assert.equal(changes.length, 2);
 });
@@ -66,7 +66,7 @@ test("paper deletion preview, stale rejection and reviewed revision", async (t) 
 });
 
 test("PDF upload preserves bytes and encodes filename, download and confirmed removal", async (t) => {
-  const { attachments, calls, changes, respond } = harness(t);
+  const { attachments, tracker, calls, changes, respond } = harness(t);
   const pdf = new File(["%PDF-test"], "test & example.pdf");
   respond({ id: "a" });
   await attachments.upload("p", "Mark scheme", pdf);
@@ -74,10 +74,13 @@ test("PDF upload preserves bytes and encodes filename, download and confirmed re
   assert.equal(calls[0].body, pdf);
   assert.equal(calls[0].method, "POST");
   assert.equal(attachments.downloadUrl("a"), "/api/pdf/a");
+  await assert.rejects(attachments.remove("a"), /Reload/);
+  respond({ attachments: [{ id: "a" }], _deleteVersions: { "attachments/a": "epoch.1" } });
+  await tracker.loadState();
   respond({ deleted: true });
   await attachments.remove("a");
-  assert.equal(calls[1].url, "/api/records/attachments/a?confirm=true");
-  assert.equal(calls[1].method, "DELETE");
+  assert.equal(calls[2].url, "/api/records/attachments/a?confirm=true&revision=epoch.1");
+  assert.equal(calls[2].method, "DELETE");
   assert.equal(changes.length, 2);
 });
 
@@ -181,11 +184,16 @@ test("a delayed PUT cannot resurrect a deleted draft", async (t) => {
   const { tracker } = createHttpServices();
   const delayed = Promise.withResolvers();
   t.mock.method(globalThis, "fetch", async (_, options) =>
-    options.method === "PUT" ? delayed.promise : Response.json({ deleted: true }),
+    options.method === "PUT"
+      ? delayed.promise
+      : options.method === "DELETE"
+        ? Response.json({ deleted: true })
+        : Response.json({ attempts: [], _deleteVersions: { "attempts/a": "epoch.1" } }),
   );
   const events = [];
   tracker.subscribe(change => events.push(change));
   const draft = { id: "a", status: "Draft" };
+  await tracker.loadState();
   const pending = tracker.saveRecord("attempts", draft, null);
   await tracker.deleteRecord("attempts", "a");
   delayed.resolve(Response.json(draft));

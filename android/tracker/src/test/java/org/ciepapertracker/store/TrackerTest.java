@@ -475,7 +475,7 @@ public class TrackerTest {
         assertEquals(old, op.get("base"));
         cascade();
         JsonObject exported = dump();
-        assertEquals("cie-android-recovery-v2", string(exported, "format"));
+        assertEquals(Transfer.FULL_V3, string(exported, "format"));
         apply(preview("recovery", exported.toString()));
         reopen();
         assertEquals(exported.get("records"), dump().get("records"));
@@ -549,11 +549,180 @@ public class TrackerTest {
         seed();
         cascade();
         JsonObject history = dump();
+        downgradeV2();
         db.s.sql("DROP TABLE sync_baseline");
         db.s.sql("PRAGMA user_version=1");
         reopen();
         assertEquals(history, dump());
-        assertEquals("2", db.s.one("PRAGMA user_version"));
+        assertEquals("3", db.s.one("PRAGMA user_version"));
         assertFalse(Bootstrap.state(db).fresh());
+    }
+    void downgradeV2() {
+        for (String table : new String[] {"sync_delivery", "sync_remote_records", "sync_frozen", "sync_conflicts"})
+            db.s.sql("DROP TABLE " + table);
+        db.s.sql("DROP TRIGGER no_replace_outbox");
+        db.s.sql("ALTER TABLE sync_state DROP COLUMN applied_cursor");
+        db.s.sql("ALTER TABLE sync_state DROP COLUMN last_success");
+        db.s.sql("ALTER TABLE sync_state DROP COLUMN history_source");
+        db.s.sql("PRAGMA user_version=2");
+    }
+
+    @Test
+    public void upgradeBaselineV2AndRestoreLegacyFile() throws Exception {
+        JsonArray rows = snapshot();
+        Bootstrap.activate(db, Bootstrap.state(db), remoteScope(), rows.size(), rows);
+        JsonObject old = first("subjects"), edited = old.deepCopy();
+        edited.addProperty("name", "Pending v2 change");
+        db.execute(write("subjects", edited, old), null);
+        JsonObject v3 = dump();
+        JsonObject v2 = legacyDump(v3);
+        downgradeV2();
+        reopen();
+        assertEquals(v3, dump());
+        reopen();
+        assertEquals(v3, dump());
+        apply(preview("recovery", JSON.toJson(v2)));
+        assertRecoveryContents(v3);
+    }
+
+    JsonObject legacyDump(JsonObject v3) {
+        JsonObject legacy = Recovery.legacyHeader(db.s);
+        var digest = Recovery.digest();
+        digest.update(JSON.toJson(legacy).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        for (JsonElement op : v3.getAsJsonArray("operations"))
+            digest.update(JSON.toJson(op).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        legacy.add("operations", v3.get("operations"));
+        legacy.addProperty("checksum", Recovery.finish(digest));
+        return legacy;
+    }
+
+    @Test
+    public void restoreLegacyV1() throws Exception {
+        seed();
+        cascade();
+        JsonObject before = dump(), legacy = legacyDump(before);
+        assertEquals(Transfer.FULL, string(legacy, "format"));
+        apply(preview("recovery", JSON.toJson(legacy)));
+        reopen();
+        assertRecoveryContents(before);
+    }
+
+    @Test
+    public void recoverFrozenConflictedAndPending() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        for (int i = 0; i < 3; i++) {
+            JsonObject old = first("subjects"), edit = old.deepCopy();
+            edit.addProperty("name", "Local edit " + i);
+            db.execute(write("subjects", edit, old), null);
+        }
+        JsonArray ops = dump().getAsJsonArray("operations");
+        JsonObject first = ops.get(0).getAsJsonObject(), second = ops.get(1).getAsJsonObject();
+        JsonObject payload = new JsonObject();
+        payload.add("transaction", first.get("transaction"));
+        payload.add("review", JsonNull.INSTANCE);
+        JsonObject wire = first.deepCopy();
+        for (String key : new String[] {"transaction", "revision", "state", "retries", "base"}) wire.remove(key);
+        JsonArray members = new JsonArray();
+        members.add(wire);
+        payload.add("operations", members);
+        String source = Bootstrap.state(db).device();
+        byte[] logical = SyncContract.logical("push", scope, source, payload);
+        db.s.sql("INSERT INTO sync_frozen VALUES(?,?,?)", string(first, "transaction"),
+            new String(logical, java.nio.charset.StandardCharsets.UTF_8), SyncContract.fingerprint(logical));
+        db.s.sql("UPDATE sync_delivery SET state='frozen' WHERE operation=?", string(first, "operation"));
+        db.s.sql("UPDATE sync_delivery SET state='conflicted' WHERE operation=?", string(second, "operation"));
+        JsonObject conflict = new JsonObject();
+        conflict.addProperty("id", uid());
+        conflict.addProperty("source", source);
+        conflict.addProperty("version", 1);
+        conflict.addProperty("reason", "Competing edit");
+        conflict.add("scope", scope);
+        JsonArray covered = new JsonArray();
+        covered.add(second.get("operation"));
+        conflict.add("operations", covered);
+        JsonObject evidence = new JsonObject();
+        evidence.add("base", second.get("base"));
+        evidence.add("proposal", second.get("document"));
+        evidence.add("incoming", first.get("base"));
+        conflict.add("evidence", evidence);
+        db.s.sql("INSERT INTO sync_conflicts VALUES(?,?)", string(conflict, "id"), JSON.toJson(conflict));
+        JsonObject exported = dump();
+        String activation = db.s.activation();
+        apply(preview("recovery", JSON.toJson(exported)));
+        reopen();
+        assertRecoveryContents(exported);
+        assertNotEquals(activation, db.s.activation());
+        assertEquals(3, Delivery.outstanding(db.s));
+    }
+
+    void assertRecoveryContents(JsonObject before) throws Exception {
+        JsonObject after = dump();
+        assertEquals(before.get("generation").getAsLong() + 1, after.get("generation").getAsLong());
+        JsonObject expected = before.deepCopy();
+        for (String key : new String[] {"generation", "checksum"}) {
+            expected.remove(key);
+            after.remove(key);
+        }
+        for (String key : expected.keySet())
+            assertTrue("Recovery field changed: " + key, expected.get(key).equals(after.get(key)));
+        assertEquals(expected.keySet(), after.keySet());
+    }
+
+    @Test
+    public void migrationFailureRollsBackAndRetries() throws Exception {
+        JsonArray rows = snapshot();
+        Bootstrap.activate(db, Bootstrap.state(db), remoteScope(), rows.size(), rows);
+        JsonObject before = dump();
+        downgradeV2();
+        db.s.sql("UPDATE sync_baseline SET cursor=0");
+        assertThrows(IllegalArgumentException.class, this::reopen);
+        File path = new File(temp.getRoot(), "tracker.sqlite3");
+        try (var connection = new androidx.sqlite.driver.bundled.BundledSQLiteDriver().open(path.getAbsolutePath())) {
+            try (var stmt = connection.prepare("PRAGMA user_version")) {
+                assertTrue(stmt.step());
+                assertEquals(2, stmt.getLong(0));
+            }
+            try (var stmt = connection.prepare("SELECT name FROM sqlite_master WHERE name='sync_delivery'")) {
+                assertFalse(stmt.step());
+            }
+            try (var stmt = connection.prepare("UPDATE sync_baseline SET cursor=" + rows.size())) {
+                stmt.step();
+            }
+        }
+        db = new Tracker(temp.getRoot());
+        assertEquals(before, dump());
+    }
+
+    @Test
+    public void receiptAheadOfCursorKeepsNewerWorkingCopy() throws Exception {
+        JsonArray rows = snapshot();
+        Bootstrap.activate(db, Bootstrap.state(db), remoteScope(), rows.size(), rows);
+        JsonObject old = first("subjects"), accepted = old.deepCopy(), working = old.deepCopy();
+        accepted.addProperty("name", "Accepted");
+        working.addProperty("name", "Newer edit");
+        db.execute(write("subjects", accepted, old), null);
+        db.execute(write("subjects", working, accepted), null);
+        JsonObject op = dump().getAsJsonArray("operations").get(0).getAsJsonObject();
+        JsonObject receipt = new JsonObject();
+        for (String key : new String[] {"transaction", "operation", "table", "id"})
+            receipt.add(key, op.get(key));
+        receipt.addProperty("source", Bootstrap.state(db).device());
+        receipt.addProperty("revision", 4);
+        receipt.addProperty("seq", rows.size() + 1);
+        receipt.addProperty("fingerprint", "a".repeat(64));
+        receipt.add("document", accepted);
+        db.s.sql("UPDATE sync_delivery SET state='acknowledged',receipt=? WHERE operation=?",
+            JSON.toJson(receipt), string(op, "operation"));
+        db.s.sql("UPDATE sync_records SET doc=json_set(doc,'$.baseRevision',4,'$.base',json(?)) WHERE kind=? AND id=?",
+            JSON.toJson(accepted), "subjects", string(old, "id"));
+        JsonObject exported = dump();
+        apply(preview("recovery", JSON.toJson(exported)));
+        reopen();
+        assertRecoveryContents(exported);
+        assertEquals(working, first("subjects"));
+        assertEquals(rows.size(), Bootstrap.state(db).cursor());
+        assertEquals(1, Delivery.outstanding(db.s));
     }
 }

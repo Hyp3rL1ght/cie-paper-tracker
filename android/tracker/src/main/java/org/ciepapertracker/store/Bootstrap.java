@@ -23,7 +23,7 @@ public final class Bootstrap {
             }
             return new State(s.activation(), s.generation(), s.one("SELECT device FROM sync_state"),
                 scope == null ? null : parse(scope), fresh,
-                Long.parseLong(s.one("SELECT coalesce(max(cursor),0) FROM sync_baseline")));
+                Long.parseLong(s.one("SELECT applied_cursor FROM sync_state")));
         }
     }
     static void install(Store s, JsonObject scope, long cursor, JsonArray rows) {
@@ -31,7 +31,7 @@ public final class Bootstrap {
         uuid(string(scope, "epoch"));
         fields(scope, "environment deployment endpoint dataset epoch protocol");
         check("dev".equals(string(scope, "environment")) && scope.get("protocol").getAsInt() == 1
-                && cursor >= 0,
+                && cursor >= 0 && cursor <= SyncContract.SAFE,
             "Invalid scope");
         Set<Long> seen = new HashSet<>();
         long high = 0;
@@ -41,8 +41,10 @@ public final class Bootstrap {
             String t = string(row, "table"), id = uuid(string(row, "id"));
             if (!t.equals("attachments"))
                 kind(t);
-            int rev = row.get("revision").getAsInt();
-            long seq = row.get("sequence").getAsLong();
+            long revision = SyncContract.counter(row.get("revision"));
+            check(revision <= Integer.MAX_VALUE, "Invalid baseline revision");
+            int rev = (int)revision;
+            long seq = SyncContract.counter(row.get("sequence"));
             bool(row, "deleted", true);
             boolean deleted = row.get("deleted").getAsBoolean();
             check(seq > 0 && seq <= cursor && seen.add(seq) && rev > 0 && s.meta(t, id) == null,
@@ -79,6 +81,7 @@ public final class Bootstrap {
         check(high == cursor, "Incomplete baseline");
         s.sql("INSERT INTO sync_baseline VALUES(1,?,?,?)", JSON.toJson(scope), Long.toString(cursor),
             JSON.toJson(rows));
+        Delivery.anchor(s, rows, Long.toString(cursor));
         s.verify();
     }
     public static void validate(File file, JsonObject scope, long cursor, JsonArray rows) {

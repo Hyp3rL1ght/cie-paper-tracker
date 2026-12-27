@@ -1,0 +1,50 @@
+{
+  "request": {
+    "version": 1,
+    "type": "push",
+    "scope": {
+      "endpoint": "https://fixture.invalid",
+      "deployment": "fixture",
+      "environment": "dev",
+      "dataset": "00000000-0000-4000-8000-000000000001",
+      "epoch": "00000000-0000-4000-8000-000000000002",
+      "protocol": 1
+    },
+    "source": "00000000-0000-4000-8000-000000000003",
+    "payload": {
+      "transaction": "00000000-0000-4000-8000-000000000006",
+      "operations": [
+        {
+          "operation": "00000000-0000-4000-8000-000000000005",
+          "table": "subjects",
+          "id": "00000000-0000-4000-8000-000000000004",
+          "action": "create",
+          "baseRevision": 0,
+          "document": {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "name": "Shared replay",
+            "code": "ZZ"
+          },
+          "predecessor": null,
+          "dependencies": []
+        }
+      ],
+      "review": null
+    }
+  },
+  "receipt": {
+    "source": "00000000-0000-4000-8000-000000000003",
+    "transaction": "00000000-0000-4000-8000-000000000006",
+    "operation": "00000000-0000-4000-8000-000000000005",
+    "table": "subjects",
+    "id": "00000000-0000-4000-8000-000000000004",
+    "fingerprint": "a5e4c12448cb81d859853f5af7c7300d56a259cc0a7b9ec9c74043976a3d8748",
+    "revision": 1,
+    "seq": 1,
+    "document": {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Shared replay",
+      "code": "ZZ"
+    }
+  }
+}

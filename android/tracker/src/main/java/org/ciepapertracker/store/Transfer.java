@@ -9,6 +9,7 @@ import java.security.*;
 import java.util.*;
 
 final class Transfer {
+    static final String FULL_V3 = "cie-android-recovery-v3";
     static final String PORTABLE = "cie-backup-v1", FULL = "cie-android-recovery-v1";
     static final String HEADER = "table,id,record_json";
     static final String THRESHOLDS =

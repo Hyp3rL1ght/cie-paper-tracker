@@ -11,7 +11,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-from . import domain, journal
+from . import domain, journal, sync_contract
 from .models import MODELS
 
 PDF_LIMIT = 20 * 1024 * 1024
@@ -35,6 +35,26 @@ def read_pdf(root, digest):
     raw = path.read_bytes()
     validate_pdf(raw, digest)
     return raw
+
+
+def recover_held_pdf(db, root, digest, destination):
+    """Extract a verified hold to a new private file in an operator-owned directory."""
+    if not db.execute(
+        "SELECT 1 FROM sync_pdf_holds WHERE digest=? LIMIT 1", (digest,)
+    ).fetchone():
+        raise ValueError("No PDF hold for this digest")
+    raw = read_pdf(root, digest)
+    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(raw)
+            out.flush()
+            os.fsync(out.fileno())
+        validate_pdf(destination.read_bytes(), digest)
+        sync_dir(destination.parent)
+    except BaseException:
+        destination.unlink(missing_ok=True)
+        raise
 
 
 def portable(db, root):
@@ -94,8 +114,10 @@ def check_schema(db, version):
         domain.schema(reference)
         if version >= 2:
             journal.schema(reference)
-        if version == 3:
+        if version >= 3:
             journal.registration_schema(reference)
+        if version >= 4:
+            journal.delivery_schema(reference)
         if objects(reference) != objects(db):
             raise RuntimeError(
                 "Unexpected tracker schema. Check version and recovery copy."
@@ -130,7 +152,38 @@ def verify(db, root, version):
         manifest[kind] = records
     if version >= 2:
         verify_history(db, manifest)
+    if version >= 4:
+        for (digest,) in db.execute("select distinct digest from sync_pdf_holds"):
+            read_pdf(root, digest)
+        for dataset, epoch, source, key, fingerprint in db.execute(
+            "select dataset,epoch,source,conflict,fingerprint from sync_conflicts"
+        ):
+            for value in (dataset, epoch, source, key):
+                sync_contract.identifier(value)
+            if not re.fullmatch("[0-9a-f]{64}", fingerprint):
+                raise RuntimeError("Invalid conflict fingerprint")
     return manifest
+
+
+def history_digest(db, version):
+    digest = hashlib.sha256()
+    tables = []
+    if version >= 2:
+        tables.extend(
+            ("sync_dataset", "sync_records", "sync_changes", "sync_operations")
+        )
+    if version >= 3:
+        tables.extend(("sync_devices", "sync_pairing"))
+    if version >= 4:
+        tables.extend(("sync_conflicts", "sync_pdf_holds"))
+    for t in tables:
+        digest.update(t.encode())
+        columns = ",".join(
+            str(i + 1) for i, _ in enumerate(db.execute(f"pragma table_xinfo({t})"))
+        )
+        for row in db.execute(f"select * from {t} order by {columns}"):
+            digest.update(journal.canonical(row).encode())
+    return digest.hexdigest()
 
 
 def verify_history(db, manifest):
@@ -168,7 +221,29 @@ def verify_history(db, manifest):
             JOIN sync_records r ON r.last_seq=c.seq"""):
         if journal.digest(json.loads(raw) if raw else None) != expected:
             raise RuntimeError("Journal document hash mismatch")
-    if mismatch or gap or incorrect_receipt:
+    # Device receipts use the new result contract. Legacy desktop and baseline
+    # results intentionally retain their existing field names and encoding.
+    device_receipt_error = db.execute("""SELECT 1 FROM sync_operations o
+        LEFT JOIN sync_changes c USING(dataset,epoch,source,operation_id)
+        WHERE o.source!='laptop' AND (
+          json_extract(o.outcome,'$.source') IS NOT o.source
+          OR json_extract(o.outcome,'$.transaction') IS NOT o.transaction_id
+          OR json_extract(o.outcome,'$.operation') IS NOT o.operation_id
+          OR json_type(o.outcome,'$.revision') IS NOT 'integer'
+          OR json_extract(o.outcome,'$.revision')<=0
+          OR json_type(o.outcome,'$.document') IS NULL
+          OR (c.seq IS NULL AND json_type(o.outcome,'$.seq') IS NOT 'null')
+          OR (c.seq IS NOT NULL AND (
+            json_extract(o.outcome,'$.table') IS NOT c.kind
+            OR json_extract(o.outcome,'$.id') IS NOT c.id
+            OR o.outcome -> '$.document' IS NOT coalesce(c.doc,'null')
+          ))
+          OR json_extract(o.outcome,'$.fingerprint') IS NOT o.payload_hash
+        ) LIMIT 1""").fetchone()
+    split_receipts = db.execute("""SELECT 1 FROM sync_operations WHERE source!='laptop'
+        GROUP BY dataset,epoch,source,transaction_id HAVING count(DISTINCT payload_hash)!=1
+        LIMIT 1""").fetchone()
+    if mismatch or gap or incorrect_receipt or device_receipt_error or split_receipts:
         raise RuntimeError("Broken journal or record sequence")
 
 
@@ -201,9 +276,10 @@ def write_file(path, data):
 def capture(db, root):
     """Caller holds BEGIN IMMEDIATE. Backup via a separate read-only connection."""
     version = db.execute("pragma user_version").fetchone()[0]
-    if version not in (1, 2, 3) or not db.in_transaction:
+    if version not in (1, 2, 3, 4) or not db.in_transaction:
         raise RuntimeError("Backup requires a locked tracker database")
     original = verify(db, root, version)
+    history = history_digest(db, version)
     database = root / "tracker.sqlite3"
     size = database.stat().st_size
     files = sum(
@@ -235,6 +311,8 @@ def capture(db, root):
             for name in ("attachments", "backups"):
                 if (root / name).exists():
                     shutil.copytree(root / name, output / name)
+            if history_digest(dst, version) != history:
+                raise RuntimeError("Physical history backup verification failed")
             if verify(dst, output, version) != original or domain.snapshot(
                 dst
             ) != domain.snapshot(db):
@@ -253,6 +331,7 @@ def capture(db, root):
         manifest = {
             "version": version,
             "records": original,
+            "history": history,
             "counts": {k: len(v) for k, v in original.items()},
             "scope": journal.scope(db) if version >= 2 else None,
             "files": file_hashes(output),
@@ -300,6 +379,10 @@ def restore_copy(point, destination):
         version = db.execute("pragma user_version").fetchone()[0]
         if (
             version != manifest["version"]
+            or (
+                "history" in manifest
+                and history_digest(db, version) != manifest["history"]
+            )
             or verify(db, destination, version) != manifest["records"]
         ):
             raise RuntimeError("Recovered database failed verification")

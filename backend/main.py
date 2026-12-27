@@ -98,14 +98,31 @@ async def constraint(request, exc):
     return JSONResponse({"detail": detail}, 409)
 
 
-@app.get("/api/state")
 def state():
     with store.database() as db:
         return store.snapshot(db)
 
 
+@app.get("/api/state")
+def state_with_versions():
+    with store.database(write=False) as db:
+        dataset, epoch = journal.scope(db)
+        versions = {
+            f"{kind}/{key}": record_version(epoch, revision)
+            for kind, key, revision in db.execute(
+                """SELECT kind,id,revision FROM sync_records WHERE dataset=? AND epoch=? AND deleted=0""",
+                (dataset, epoch),
+            )
+        }
+        return dict(store.snapshot(db), _deleteVersions=versions)
+
+
+def record_version(epoch, revision):
+    return f"{epoch}.{revision}"
+
+
 @app.put("/api/records/{kind}/{uid}")
-def write(kind: str, uid: UUID, body: dict):
+def write(kind: str, uid: UUID, body: dict, response: Response = None):
     if kind not in MODELS or kind == "attachments" or body.get("id") != str(uid):
         raise ValueError("Invalid record identity")
     with store.database() as db:
@@ -121,16 +138,27 @@ def write(kind: str, uid: UUID, body: dict):
             raise HTTPException(
                 409, "Record changed. Reload the page before editing again."
             )
-        return store.save(db, kind, body)
+        document = store.save(db, kind, body)
+        if response is not None:
+            rev, _ = journal.version(db, kind, str(uid))
+            response.headers["X-Tracker-Revision"] = record_version(
+                journal.scope(db)[1], rev
+            )
+        return document
 
 
 @app.delete("/api/records/{kind}/{uid}")
-def delete(kind: str, uid: UUID, confirm: bool = False):
+def delete(kind: str, uid: UUID, confirm: bool = False, revision: str | None = None):
     if kind not in MODELS or not confirm:
         raise ValueError("Confirm deletion")
     if kind == "papers":
         raise ValueError("Preview and confirm deletion from the paper detail")
     with store.database() as db:
+        rev, deleted = journal.version(db, kind, str(uid))
+        if revision is None:
+            raise HTTPException(428, "Reload the record and confirm deletion again.")
+        if not rev or deleted or revision != record_version(journal.scope(db)[1], rev):
+            raise HTTPException(409, "Record changed. Reload the page before deleting.")
         removed = (
             [
                 r[0]
@@ -142,7 +170,7 @@ def delete(kind: str, uid: UUID, confirm: bool = False):
             if kind == "attachments"
             else []
         )
-        journal.apply(db, [journal.Change(kind, str(uid), None)])
+        journal.apply(db, [journal.Change(kind, str(uid), None, rev)])
     transfer.release_unused(removed)
     return {"deleted": True}
 

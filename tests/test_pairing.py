@@ -213,6 +213,8 @@ class Pairing(unittest.TestCase):
 
     def test_v2_rollback_and_repeat(self):
         with store.database() as db:
+            db.execute("DROP TABLE sync_pdf_holds")
+            db.execute("DROP TABLE sync_conflicts")
             db.execute("DROP TABLE sync_pairing")
             db.execute("DROP TABLE sync_devices")
             db.execute("PRAGMA user_version=2")

@@ -61,6 +61,10 @@ def document(kind, data):
     return MODELS[kind].model_validate(data).model_dump(mode="json")
 
 
+class RelationshipConflict(ValueError):
+    pass
+
+
 def check_topics(db, kind, item):
     if kind != "attempts":
         return
@@ -70,7 +74,7 @@ def check_topics(db, kind, item):
                where p.id=? and t.id=? and c.parent=t.parent""",
             (item["paper"], topic),
         ).fetchone():
-            raise ValueError("Choose a topic from the paper’s subject")
+            raise RelationshipConflict("Choose a topic from the paper’s subject")
 
 
 def insert(db, kind, data):
@@ -101,7 +105,7 @@ def protect_links(db, kind, old, new):
             (old["id"],),
         ).fetchone()
     ):
-        raise ValueError("This topic has linked questions")
+        raise RelationshipConflict("This topic has linked questions")
     if new and any(
         db.execute(
             f"select 1 from {child} where parent=? limit 1", (old["id"],)
@@ -109,7 +113,7 @@ def protect_links(db, kind, old, new):
         for child, (_, parent) in LINKS.items()
         if parent == kind
     ):
-        raise ValueError("This identity is in use. Create a separate record.")
+        raise RelationshipConflict("This identity is in use. Create a separate record.")
 
 
 def snapshot(db):

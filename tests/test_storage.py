@@ -97,7 +97,14 @@ class WorkspaceTest(unittest.TestCase):
         )
         self.attempt(mode="Detailed", status="Completed", rows=[row])
         with self.assertRaises(ValueError):
-            main.delete("topics", UUID(self.topic["id"]), True)
+            main.delete(
+                "topics",
+                UUID(self.topic["id"]),
+                True,
+                main.state_with_versions()["_deleteVersions"][
+                    "topics/" + self.topic["id"]
+                ],
+            )
         with self.assertRaises(ValueError):
             self.attempt(rows=[{**row, "topic": uid()}])
 
@@ -124,7 +131,12 @@ class WorkspaceTest(unittest.TestCase):
         original = self.attempt(notes='Line one, "quoted"\nLine two')
         with store.database() as db:
             content = transfer.export_csv(db)
-        main.delete("attempts", UUID(original["id"]), True)
+        main.delete(
+            "attempts",
+            UUID(original["id"]),
+            True,
+            main.state_with_versions()["_deleteVersions"]["attempts/" + original["id"]],
+        )
         with store.database() as db:
             with self.assertRaisesRegex(ValueError, "Preview"):
                 transfer.import_csv(db, content)

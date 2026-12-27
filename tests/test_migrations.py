@@ -147,7 +147,7 @@ class Migration(Isolated):
         store.initialize()
         self.assertEqual(analytics(main.state()), before)
         with store.database() as db:
-            self.assertEqual(recovery.verify(db, self.root, 3), self.manifest)
+            self.assertEqual(recovery.verify(db, self.root, 4), self.manifest)
             self.assertEqual(domain.snapshot(db), self.original)
             first = history(db)
             self.assertEqual(len(first[1]), sum(map(len, self.original.values())))
@@ -280,7 +280,7 @@ class Journal(Isolated):
 
     def state(self):
         with store.database() as db:
-            recovery.verify(db, self.root, 3)
+            recovery.verify(db, self.root, 4)
             return domain.snapshot(db), history(db)
 
     def test_duplicate_concurrency_and_changed_groups(self):
@@ -453,7 +453,7 @@ class Journal(Isolated):
         with self.assertRaises(FileExistsError):
             recovery.restore_copy(point, target)
         with closing(sqlite3.connect(target / "tracker.sqlite3")) as copy:
-            recovery.verify(copy, target, 3)
+            recovery.verify(copy, target, 4)
             self.assertEqual((domain.snapshot(copy), history(copy)), before)
         (point / "portable.json").write_bytes(b"bad")
         with self.assertRaisesRegex(RuntimeError, "checksum"):
@@ -590,7 +590,7 @@ class Transfers(Isolated):
                     ).fetchone(),
                     (stats["added"], 1),
                 )
-                recovery.verify(db, store.ROOT, 3)
+                recovery.verify(db, store.ROOT, 4)
 
     def test_mistake_resolution_and_threshold_cache_history(self):
         from backend import cambridge
@@ -625,4 +625,194 @@ class Transfers(Isolated):
                 ).fetchone(),
                 (2,),
             )
-            recovery.verify(db, store.ROOT, 3)
+            recovery.verify(db, store.ROOT, 4)
+
+
+class Phase8(Isolated):
+    def test_upgrade_v2_v3_and_v4_recovery(self):
+        for version in (2, 3):
+            with (
+                self.subTest(version=version),
+                patch.object(store, "ROOT", self.root / str(version)),
+            ):
+                with patch.object(store, "MIGRATIONS", store.MIGRATIONS[:version]):
+                    store.initialize()
+                with store.database() as db:
+                    key = journal.uid()
+                    store.save(
+                        db, "subjects", {"id": key, "name": "New", "code": "NEW"}
+                    )
+                    journal.apply(db, [journal.Change("subjects", key, None, 1)])
+                    if version == 3:
+                        db.execute(
+                            "insert into sync_devices values (?,?,?,?,?,?,?,?)",
+                            (
+                                journal.uid(),
+                                journal.uid(),
+                                "fixture",
+                                *journal.scope(db),
+                                "hash",
+                                1,
+                                None,
+                            ),
+                        )
+                    expected = recovery.history_digest(db, version)
+                store.initialize()
+                store.initialize()
+                with store.database() as db:
+                    self.assertEqual(expected, recovery.history_digest(db, version))
+                    self.assertEqual((2, 1), journal.version(db, "subjects", key))
+                    point = recovery.capture(db, store.ROOT)
+                recovery.restore_copy(point, self.root / f"copy-{version}")
+
+    def test_v4_migration_failure_preserves_v3(self):
+        with patch.object(store, "MIGRATIONS", store.MIGRATIONS[:3]):
+            store.initialize()
+        with store.database() as db:
+            expected = recovery.history_digest(db, 3)
+
+        def abort(db):
+            journal.delivery_schema(db)
+            raise RuntimeError("injected")
+
+        with (
+            patch.object(store, "MIGRATIONS", (*store.MIGRATIONS[:3], abort)),
+            self.assertRaisesRegex(RuntimeError, "injected"),
+        ):
+            store.initialize()
+        with store.database() as db:
+            self.assertEqual(expected, recovery.history_digest(db, 3))
+            recovery.verify(db, self.root, 3)
+        store.initialize()
+
+    def test_source_receipts_replay_noop_and_atomic_failure(self):
+        store.initialize()
+        source = journal.uid()
+        with store.database() as db:
+            dataset, epoch = journal.scope(db)
+        scope = {
+            "dataset": dataset,
+            "epoch": epoch,
+            "environment": "dev",
+            "protocol": 1,
+            "deployment": "fixture",
+            "endpoint": "https://fixture.invalid",
+        }
+        key = journal.uid()
+        record = {"id": key, "name": "Fixture", "code": "ZZ"}
+        op = {
+            "operation": journal.uid(),
+            "table": "subjects",
+            "id": key,
+            "action": "create",
+            "baseRevision": 0,
+            "document": record,
+            "predecessor": None,
+            "dependencies": [],
+        }
+        push = {"transaction": journal.uid(), "operations": [op], "review": None}
+        with store.database() as db:
+            [first] = journal.apply_push(db, scope, source, push)
+            self.assertEqual(
+                db.execute(
+                    "select source from sync_changes where seq=?", (first["seq"],)
+                ).fetchone(),
+                (source,),
+            )
+        store.initialize()
+        with store.database() as db:
+            self.assertEqual([first], journal.apply_push(db, scope, source, push))
+            mutation = dict(
+                op, operation=journal.uid(), action="update", baseRevision=1
+            )
+            noop = dict(push, transaction=journal.uid(), operations=[mutation])
+            [receipt] = journal.apply_push(db, scope, source, noop)
+            self.assertIsNone(receipt["seq"])
+            self.assertEqual(receipt["revision"], 1)
+            self.assertEqual([receipt], journal.apply_push(db, scope, source, noop))
+            with self.assertRaises(ValueError):
+                journal.apply_push(
+                    db, scope, source, dict(push, review={"changed": True})
+                )
+            with self.assertRaises(ValueError):
+                journal.apply_push(db, scope, journal.uid(), push)
+            expected = recovery.history_digest(db, 4)
+            change = dict(
+                mutation,
+                operation=journal.uid(),
+                document=dict(record, name="Uncommitted"),
+            )
+            stale = dict(mutation, operation=journal.uid(), baseRevision=0)
+            with self.assertRaises(ValueError):
+                journal.apply_push(
+                    db,
+                    scope,
+                    source,
+                    dict(push, transaction=journal.uid(), operations=[change, stale]),
+                )
+            self.assertEqual(expected, recovery.history_digest(db, 4))
+            self.assertEqual(
+                record,
+                next(r for r in domain.snapshot(db)["subjects"] if r["id"] == key),
+            )
+
+    def test_shared_replay_receipt(self):
+        fixture_path = Path(__file__).parent / "fixtures/phase8-replay.json"
+        vector = json.loads(fixture_path.read_text())
+        envelope = vector["request"]
+        scope = envelope["scope"]
+        with store.database() as db:
+            domain.schema(db)
+            journal.schema(db)
+            db.execute(
+                "insert into sync_dataset values (1,?,?,'dev',1)",
+                (scope["dataset"], scope["epoch"]),
+            )
+        for _ in range(2):
+            with store.database() as db:
+                results = journal.apply_push(
+                    db, scope, envelope["source"], envelope["payload"]
+                )
+                self.assertEqual(results, [vector["receipt"]])
+                self.assertEqual(
+                    db.execute("select count(*) from sync_changes").fetchone(), (1,)
+                )
+
+    def test_v4_physical_recovery_retains_hold_and_conflict(self):
+        store.initialize()
+        raw = b"%PDF-synthetic held file"
+        with store.database() as db:
+            digest = transfer.put_blob(raw)
+            db.execute(
+                "insert into sync_pdf_holds values (?,?,?,?,?,?,?,?)",
+                (
+                    *journal.scope(db),
+                    journal.uid(),
+                    journal.uid(),
+                    journal.uid(),
+                    digest,
+                    "fixture.pdf",
+                    "Mark scheme",
+                ),
+            )
+            db.execute(
+                "insert into sync_conflicts values (?,?,?,?,?,?,?,?)",
+                (
+                    *journal.scope(db),
+                    journal.uid(),
+                    journal.uid(),
+                    1,
+                    "0" * 64,
+                    '{"fixture":"competing versions"}',
+                    None,
+                ),
+            )
+            self.assertEqual(recovery.portable(db, self.root)["files"], {})
+            expected = recovery.history_digest(db, 4)
+        with store.database() as db:
+            point = recovery.capture(db, self.root)
+        destination = self.root / "held-copy"
+        recovery.restore_copy(point, destination)
+        self.assertEqual(recovery.read_pdf(destination, digest), raw)
+        with closing(sqlite3.connect(destination / "tracker.sqlite3")) as copy:
+            self.assertEqual(recovery.history_digest(copy, 4), expected)

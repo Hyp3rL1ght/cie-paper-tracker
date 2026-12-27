@@ -31,8 +31,14 @@ final class Store implements AutoCloseable {
                 sql("CREATE TABLE sync_baseline(singleton INTEGER PRIMARY KEY CHECK(singleton=1),scope TEXT NOT NULL,cursor INTEGER NOT NULL,records TEXT NOT NULL)");
                 sql("PRAGMA user_version=2");
             }
-            check("2".equals(one("PRAGMA user_version")), "Unsupported Android database version");
+            if ("2".equals(one("PRAGMA user_version"))) {
+                verify();
+                Delivery.migrate(this);
+                sql("PRAGMA user_version=3");
+            }
+            check("3".equals(one("PRAGMA user_version")), "Unsupported Android database version");
             verify();
+            Delivery.verify(this);
             sql("COMMIT");
         } catch (RuntimeException e) {
             close();
@@ -117,6 +123,7 @@ final class Store implements AutoCloseable {
     void clear(boolean seeded, String workspace) {
         for (int i = TABLES.length - 1; i >= 0; i--) sql("DELETE FROM " + TABLES[i]);
         sql("UPDATE sync_state SET activation=''");
+        Delivery.clear(this);
         sql("DELETE FROM sync_outbox");
         sql("DELETE FROM sync_records");
         sql("DELETE FROM sync_baseline");
@@ -257,6 +264,7 @@ final class Store implements AutoCloseable {
         entry.addProperty("state", "pending");
         entry.addProperty("retries", 0);
         sql("INSERT INTO sync_outbox VALUES(?,?)", op, JSON.toJson(entry));
+        Delivery.pending(this, op, entry.get("baseRevision").getAsString());
         checkpoint.run();
         return true;
     }

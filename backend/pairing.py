@@ -1,4 +1,4 @@
-"""Opt-in disposable Phase 7 listeners. Run one worker per listener."""
+"""Opt-in disposable pairing and exchange listener. Run one worker."""
 
 import asyncio
 import hashlib
@@ -14,8 +14,9 @@ from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers, MutableHeaders
 
-from . import domain, journal, store
+from . import domain, journal, store, sync, sync_contract
 from .models import MODELS
 
 PREFIX = "/api/sync/v1/"
@@ -29,13 +30,20 @@ attempts = deque()
 pages = {}
 
 
+def incremental():
+    return os.getenv("PAIR_STAGE", "7") == "8"
+
+
 def config():
     host = os.getenv("PAIR_HOST", "")
     deployment = os.getenv("PAIR_DEPLOYMENT", "")
     if (
         os.getenv("TRACKER_TAILSCALE_HOST")
         or os.getenv("TRACKER_TAILSCALE_ORIGIN")
-        or not store.ROOT.is_relative_to(Path("tmp/phase7").resolve())
+        or os.getenv("PAIR_STAGE", "7") not in ("7", "8")
+        or not store.ROOT.is_relative_to(
+            Path("tmp/phase8" if incremental() else "tmp/phase7").resolve()
+        )
         or not re.fullmatch(r"[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:[1-9]\d{3,4}", host)
         or int(host.split(":")[1]) > 65535
         or not re.fullmatch("[a-f0-9]{32}", deployment)
@@ -154,10 +162,14 @@ def admin(db, body):
 
 async def small(request):
     buf = bytearray()
-    async for chunk in request.stream():
-        if len(buf) + len(chunk) > 4096:
-            raise HTTPException(413)
-        buf.extend(chunk)
+    try:
+        async with asyncio.timeout(sync.BODY_SECONDS):
+            async for chunk in request.stream():
+                if len(buf) + len(chunk) > 4096:
+                    raise HTTPException(413)
+                buf.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(408) from None
     try:
         data = json.loads(buf)
         if isinstance(data, dict):
@@ -267,36 +279,73 @@ def exchange(db, body):
     return dict(scope=scope, token=token, **active(db))
 
 
-@remote.middleware("http")
-async def restrict(request, call_next):
-    try:
-        host, _ = config()
-        h = request.headers
-        path = request.scope["raw_path"]
-        if (
-            h.getlist("host") != [host]
-            or "origin" in h
-            or request.scope["query_string"]
-            or (request.method, path)
-            not in {
-                ("GET", (PREFIX + "status").encode()),
-                ("GET", (PREFIX + "snapshot").encode()),
-                ("POST", (PREFIX + "pair").encode()),
-            }
+def reject(scope):
+    host, _ = config()
+    headers = Headers(scope=scope)
+    path = scope["raw_path"]
+    method = scope["method"]
+    query = scope["query_string"]
+    routes = {("GET", b"status"), ("GET", b"snapshot"), ("POST", b"pair")}
+    if incremental():
+        routes |= {("GET", b"changes"), ("POST", b"push"), ("POST", b"ack")}
+    allowed = {(m, PREFIX.encode() + part) for m, part in routes}
+    if (
+        headers.getlist("host") != [host]
+        or "origin" in headers
+        or (method, path) not in allowed
+    ):
+        return 404
+    if path == (PREFIX + "changes").encode():
+        if not re.fullmatch(
+            rb"after=(0|[1-9][0-9]{0,15})&through=(0|[1-9][0-9]{0,15})", query
         ):
-            return JSONResponse({}, 404)
-        if request.method == "POST":
-            now = time.monotonic()
-            while attempts and attempts[0] < now - 60:
-                attempts.popleft()
-            if len(attempts) >= 20:
-                return JSONResponse({}, 429)
-            attempts.append(now)
-        result = await call_next(request)
-        result.headers["Cache-Control"] = "no-store"
-        return result
-    except (sqlite3.Error, HTTPException, RuntimeError):
-        return JSONResponse({}, 503)
+            return 400
+    elif query:
+        return 404
+    if path == (PREFIX + "pair").encode():
+        now = time.monotonic()
+        while attempts and attempts[0] < now - 60:
+            attempts.popleft()
+        if len(attempts) >= 20:
+            return 429
+        attempts.append(now)
+    return None
+
+
+class PrivateListener:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+            else:
+                await self.app(scope, receive, send)
+            return
+
+        started = False
+
+        async def no_cache(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        try:
+            status = reject(scope)
+            if status is None:
+                await self.app(scope, receive, no_cache)
+                return
+        except (sqlite3.Error, HTTPException, RuntimeError, OSError):
+            if started:
+                raise
+            status = 503
+        await JSONResponse({}, status)(scope, receive, no_cache)
+
+
+remote.add_middleware(PrivateListener)
 
 
 @remote.post(PREFIX + "pair")
@@ -330,8 +379,11 @@ def authenticate(db, h):
 
 @remote.get(PREFIX + "status")
 async def status(request: Request):
-    with store.database() as db:
-        return authenticate(db, request.headers)
+    with store.database(write=False) as db:
+        info = authenticate(db, request.headers)
+        if incremental():
+            info["incremental"] = True
+        return info
 
 
 def snapshot(db, info):
@@ -423,3 +475,46 @@ async def download(request: Request):
             "data": chunks[index],
             "next": next_key,
         }
+
+
+@remote.get(PREFIX + "changes")
+async def changes(request: Request):
+    raw = request.scope["query_string"]
+    after, through = (int(field.split(b"=")[1]) for field in raw.split(b"&"))
+    with store.database(write=False) as db:
+        info = authenticate(db, request.headers)
+        if max(after, through) > sync_contract.SAFE:
+            raise HTTPException(409, "Unsafe cursor")
+        data = sync.changes(db, info, after, through)
+    return sync.json_response(data)
+
+
+def exchange_request(request, body, service, write):
+    try:
+        with store.database(write=write) as db:
+            info = authenticate(db, request.headers)
+            return service(db, info, body)
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError):
+        raise HTTPException(400, "Invalid exchange request") from None
+
+
+async def receive(request, service, *, limit, write):
+    # Reject unknown credentials before buffering. Recheck under the transaction
+    # lock after the body arrives because the registration may have been revoked.
+    with store.database(write=False) as db:
+        authenticate(db, request.headers)
+    body = await sync.read_request(request, limit)
+    raw = exchange_request(request, body, service, write)
+    return sync.json_response(raw)
+
+
+@remote.post(PREFIX + "push")
+async def push(request: Request):
+    return await receive(request, sync.push, limit=sync.EXCEPTION_BYTES, write=True)
+
+
+@remote.post(PREFIX + "ack")
+async def ack(request: Request):
+    return await receive(
+        request, sync.acknowledge, limit=sync.ORDINARY_BYTES, write=False
+    )

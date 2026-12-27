@@ -4,7 +4,9 @@ import type { Change, Impact, ImportFormat, Lookup, Services } from "./repositor
 const root = "/api/";
 const preference = "cie-automatic-thresholds";
 
-async function api<T>(url: string, options?: RequestInit): Promise<T> {
+async function api<T>(
+  url: string, options?: RequestInit, onSuccess?: (headers: Headers) => void,
+): Promise<T> {
   const response = await fetch(root + url, {
     ...options,
     headers: { "X-Tracker": "local", ...options?.headers },
@@ -13,18 +15,34 @@ async function api<T>(url: string, options?: RequestInit): Promise<T> {
   if (!response.ok)
     throw Error(data?.detail || "Request failed (" + response.status + ")");
   if (!data) throw Error("Invalid response from tracker");
+  onSuccess?.(response.headers);
   return data;
 }
 
 export function createHttpServices(): Services {
   const listeners = new Set<(change: Change) => void>();
   let published = 0;
+  let snapshotRequest = 0;
+  let versions: Record<string, string> = {};
+  async function loadState() {
+    const request = ++snapshotRequest;
+    const before = published;
+    const { _deleteVersions, ...state } =
+      await api<DB & { _deleteVersions: Record<string, string> }>("state");
+    if (request === snapshotRequest && before === published) versions = _deleteVersions ?? {};
+    return state;
+  }
   function publish(change: Change = { type: "refresh" }) {
     published++;
+    if (change.type === "refresh") versions = {};
     for (const listener of listeners) listener(change);
   }
   async function remove(table: Table, id: string) {
-    await api(`records/${table}/${id}?confirm=true`, { method: "DELETE" });
+    const path = `${table}/${id}`;
+    const revision = versions[path];
+    if (!revision) throw Error("Reload the record before deleting.");
+    const query = new URLSearchParams({ confirm: "true", revision });
+    await api(`records/${path}?${query}`, { method: "DELETE" });
     publish();
   }
   function ingest(format: ImportFormat, file: File, apply: boolean) {
@@ -40,22 +58,27 @@ export function createHttpServices(): Services {
           body: JSON.stringify(request),
         }) : undefined,
     tracker: {
-      loadState: () => api<DB>("state"),
+      loadState,
       subscribe(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
       async saveRecord(table, record, previous) {
         const before = published;
-        const item = await api<Entity>(`records/${table}/${record.id}`, {
+        let revision: string | null = null;
+        const path = `${table}/${record.id}`;
+        const item = await api<Entity>(`records/${path}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...record, _previous: previous }),
-        });
+        }, headers => { revision = headers.get("X-Tracker-Revision"); });
         // Response order can differ from commit order. A late PUT must
         // never reinsert a record removed by an overlapping delete or restore.
-        if (published === before) publish({ type: "saved", table, item });
-        else publish();
+        if (published === before) {
+          if (revision) versions[path] = revision;
+          else delete versions[path];
+          publish({ type: "saved", table, item });
+        } else publish();
       },
       deleteRecord: remove,
       previewPaperDeletion: (id) => api<Impact>(`papers/${id}/deletion`),

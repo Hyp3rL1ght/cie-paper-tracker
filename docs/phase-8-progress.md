@@ -1,0 +1,57 @@
+# Phase 8 progress
+
+## Stage 8.1 · Persistence and protocol foundations
+
+Baseline `feature/android-offline-sync` at `df3926a` (approved plan on top of Phase 7). Working-tree changes are confined to Stage 8.1. Fixtures are synthetic. Laptop verification uses temporary SQLite directories and Android verification uses temporary JVM stores with bundled SQLite. Local fallback build output lives under ignored `tmp/phase8/`.
+
+| Checkpoint | Verification |
+| --- | --- |
+| Protocol contracts | Shared golden JCS UTF-8 bytes and SHA-256 fingerprints in `tests/fixtures/phase8-contract.json`. Python and JVM consume the same file. Tests exercise UTF-16 key order, nested rows, Unicode, escapes, exponent boundaries, negative zero and strict input rejection. |
+| Laptop persistence | SQLite v4, source-scoped receipts, conflict and PDF hold tables. Verified prior-version migration, rollback, repeat initialization, source-distinct replay, no-op receipts and physical copy recovery. |
+| Android persistence | SQLite v3, immutable outbox plus delivery metadata, baseline-seeded remote versions, durable cursor and source provenance. Verified pending v1/v2 migrations, rollback, legacy recovery and v3 round trips with frozen, conflicted, acknowledged and pending state. |
+| Stage boundary | Full applicable suites passed using the commands below. |
+
+Laptop initialization retains the existing live-path migration guard. Android v3 exports use `cie-android-recovery-v3`; v1 and v2 remain supported on import. A verified pre-restore point precedes activation. Restored credentials remain disconnected because activation changes. The installation UUID stays local while the original logical source is preserved in v3 for future provenance checks.
+
+The exchange listener, route changes, conditional PDF deletion, network runner and UI review belong to later stages. No physical Android testing, DEV upgrade, live migration, listener or Compose changes took place during Stage 8.1.
+
+### Stage 8.1 checks
+
+- `.venv/bin/python -m unittest discover -s tests` passed all 54 tests.
+- `npm test` passed all 3 tests. `npm run lint` and `npm run build` passed, including TypeScript.
+- `.venv/bin/ruff check backend tests` and `git diff --check` passed.
+- The full tracker and probe JVM suites passed all 32 tests. Gradle failed before task execution with “Could not determine a usable wildcard IP for this machine.” The fallback compiled the tracker and probe sources and tests using the repository JDK, then ran `org.junit.runner.JUnitCore` from `android/tracker` with the cached Gson, AndroidX SQLite, Kotlin and JUnit dependencies. The local command is `bash tmp/phase8/jvm.sh org.ciepapertracker.store.SyncContractTest org.ciepapertracker.store.TrackerTest org.ciepapertracker.dev.StorageProbeTest`. It emitted a compile warning for a missing AndroidX annotation on the fallback classpath. Gradle APK assembly and Android lint remain unverified.
+- The shared accepted replay fixture is `tests/fixtures/phase8-replay.json`. The laptop verifies a single journal effect and identical receipts. The JVM verifies the returned source, identities, fingerprint, sequence and document.
+
+Stage 8.1 stopped at its review boundary.
+
+## Stage 8.2 · Laptop exchange
+
+Branch verified as `feature/android-offline-sync`. HEAD was `df3926a` (approved plan) above `5a742a5` (Phase 7). Stage 8.1 was present as uncommitted work from the previous session and had no separate checkpoint commits. This stage preserves those changes in the working tree. No commit or push made.
+
+Stage 8.1 review confirmed ordered v1–v4 migration, verified history copies, shared JCS bytes, source-scoped replay and v3 recovery fixtures. Stage 8.2 adds the missing dependency and deletion preconditions around the existing receipt core. The Gradle startup failure, unverified APK assembly and unverified Android lint carry forward to Android integration. They do not affect the laptop exchange gate.
+
+| Checkpoint | Evidence |
+| --- | --- |
+| Authentication and contracts | Phase 8 opt-in is confined to `tmp/phase8/`. Exact method, path, host and query checks, separate pairing throttle, redacted errors, bounded body reads, and auth recheck after body streaming. A revocation during an upload left the group unapplied. |
+| Journal and conflict handling | Repeatable complete pages, fixed high-water, unknown and mid-group cursor rejection, sequence gaps, source-scoped receipts across re-enrollment, altered membership and operation reuse rejection, no-op receipts, independent group continuation, durable conflicts and idempotent reports. Acknowledgement returned a seeded decision without a new journal row. |
+| Conditional deletion and recovery | GC checks holds under the write lock. Reviewed cascades rejected changed revisions and missing PDF confirmation. Injected journal failure rolled back both tombstones and holds. A verified recovery copy preserved a held PDF after its last live reference was deleted, and private extraction refused an overwrite. Pull carried metadata only. |
+| Boundary verification | 66 Python tests, including 12 Stage 8.2 exchange tests. 32 JVM tests using the previously documented JDK fallback, and 3 Node test files. Ruff, ESLint, TypeScript, the Vite production build and `git diff --check` passed. |
+
+### Laptop measurements
+
+The repeatable ASGI harness uses real SQLite and reports HTTP payload sizes including envelopes. Durations exclude constructing the client request. RSS is Linux process high-water including fixture and client allocations. It is cumulative within each case and does not represent phone memory or TLS performance.
+
+| Case | Operations | Push request / receipt bytes | Pull bytes | Push / pull ms | Peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Daily draft marking | 5 | 10,288 / 14,931 | 14,015 | 9 / 2 | 55,992 |
+| Offline drafts and completed retakes | 100 | 194,963 / 275,960 | 256,823 | 104 / 5 | 58,848 |
+| Detailed draft with 1,000 notes | 1 | 4,189,678 / 4,239,997 | 4,239,848 | 251 / 34 | 124,200 |
+| Records equivalent to an 8,202,446-byte CSV | 210 | 7,421,637 / 7,945,989 | 7,912,615 | 713 / 66 | 138,980 |
+| Paper cascade | 601 | 170,013 / 203,266 | 107,730 | 99 / 4 | 59,044 |
+
+Push accepted report envelopes at one byte below and exactly 1 MiB and 16 MiB, rejected one byte above each limit, and accepted a corrected retry. At 16 MiB the report took 179 ms with 235,940 KiB process peak RSS. Pull accepted exactly 16 MiB (72 ms, 182,188 KiB peak) and one byte below, then rejected one byte above. At 1 MiB plus one byte, pull returned the preceding whole-group page and the second page completed the range. A 601-operation cascade passed at normal limits. Both conflict report upload and journal pull accepted 49,999 and 50,000 operations and rejected 50,001. At 50,000 the report was 1,950,498 request bytes (129 ms) and the pull page was 12,839,422 response bytes (324 ms and 152,072 KiB process peak RSS). The count benchmark exposed a nested history scan in the receipt reuse check. An explicit join order now probes the source-scoped receipt primary key once per submitted operation. Phone performance remains unmeasured. Keep the approved ceilings and the listener's initial 60-second body deadline pending integration measurements.
+
+The Stage 8.2 server gate passed on isolated laptop fixtures. The [laptop exchange runbook](phase-8-laptop-exchange.md) pins the wire shape, exact test commands, developer trace and hold recovery rehearsal. `graphify update .` refreshed the existing local code graph and the Stage 8.2 symbols were verified against current source. Graphify fell back to sequential extraction and reported partial Gradle-script coverage. No Android source was changed in this stage.
+
+**Review boundary.** The server contract is ready for Stage 8.3 after review. Android runner, reauthentication and cancellation integration, manual conflict decisions, live HTTPS routing, physical tests and production rollout remain outside this checkpoint. No existing workspace, listener configuration or installed app was modified.

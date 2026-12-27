@@ -130,7 +130,15 @@ def release_unused(digests):
         return
     # Recheck under the write lock in case another upload reused this file.
     with store.database() as db:
+        holds = db.execute("pragma user_version").fetchone()[0] >= 4
         for digest in set(digests):
+            if (
+                holds
+                and db.execute(
+                    "select 1 from sync_pdf_holds where digest=? limit 1", (digest,)
+                ).fetchone()
+            ):
+                continue
             if not db.execute(
                 "select 1 from attachments where json_extract(doc,'$.digest')=? limit 1",
                 (digest,),

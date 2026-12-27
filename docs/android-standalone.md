@@ -58,7 +58,7 @@ Open **Settings → Backup & data transfer**. Choose local storage in Android's 
 | Record CSV | UTF-8 `table,id,record_json`. Merge in dependency order, skip identical rows, reject conflicts. Any local tombstone match blocks all rows and lists the affected logical CSV rows, types and UUIDs. No Android CSV recovery or remapping. |
 | Threshold CSV | Exact syllabus, year, session, component and variant. Require source, provenance and true/false verification. Leave unavailable grades blank. Conflicting sets fail the entire import. |
 | Portable study JSON | Desktop `cie-backup-v1` with all eight table collections and empty attachments and files. Replaces the workspace, preserves domain UUIDs and creates fresh unpaired history with pending records. PDF-bearing files are rejected. |
-| Full Android recovery JSON | `cie-android-recovery-v1` includes working records, local workspace ID, generation, seed origin, preferences, tombstones, revisions, base information, pending operations and their original groups and dependencies. Retains deletion history. The installation identity stays local. |
+| Full Android recovery JSON | `cie-android-recovery-v3` includes working records, local revisions, tombstones, settings, the original baseline, remote versions, durable cursor, acknowledged bases, operation history, delivery state and conflict evidence. V1 and v2 remain importable. Credentials and activation are excluded. |
 
 Threshold CSV header
 

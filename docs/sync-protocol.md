@@ -2,7 +2,7 @@
 
 For Phase 8, follow the [approved manual exchange contract](phase-8-plan.md#manual-exchange) and [acceptance gates](phase-8-plan.md#implementation-stages). They narrow the wider design below to four exchange endpoints, native editing restrictions, laptop conflict decisions, bounded atomic requests and manual retry. Test successor edits after interruption. PDF transfers and automatic triggers belong to later phases.
 
-Phase 7 implements only the pairing exchange, authenticated status and initial snapshot. POST pair begins with a one-use code and nonce, then confirms with an expiring enrollment handle and matching identifier after laptop approval. Continuations use the X-Page header. Both approvals are repeated for credential replacement. The applied cursor stops at the snapshot high-water mark. See the [Phase 7 runbook](android-pairing.md).
+The [Stage 8.2 wire reference](phase-8-laptop-exchange.md) describes the implemented laptop exchange and takes precedence over older sketches below. Phase 7 implemented the pairing exchange, authenticated status and initial snapshot. POST pair begins with a one-use code and nonce, then confirms with an expiring enrollment handle and matching identifier after laptop approval. Continuations use the X-Page header. Both approvals are repeated for credential replacement. The applied cursor stops at the snapshot high-water mark. See the [Phase 7 runbook](android-pairing.md).
 
 Design for one laptop and one Android phone. No sync endpoints exist in Phase 2. See [architecture](android-architecture.md) and [migration and recovery](android-roadmap.md).
 

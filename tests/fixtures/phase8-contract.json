@@ -1,0 +1,207 @@
+[
+  {
+    "input": {
+      "type": "push",
+      "version": 1,
+      "scope": {
+        "endpoint": "https://fixture.invalid",
+        "deployment": "fixture",
+        "environment": "dev",
+        "dataset": "00000000-0000-4000-8000-000000000001",
+        "epoch": "00000000-0000-4000-8000-000000000002",
+        "protocol": 1
+      },
+      "source": "00000000-0000-4000-8000-000000000005",
+      "payload": {
+        "transaction": "00000000-0000-4000-8000-000000000008",
+        "operations": [
+          {
+            "operation": "00000000-0000-4000-8000-000000000003",
+            "table": "attempts",
+            "id": "00000000-0000-4000-8000-000000000004",
+            "action": "update",
+            "baseRevision": 8,
+            "document": {
+              "rows": [
+                {
+                  "😀": null,
+                  "": "line\n\t\b\u0001\"\\ ",
+                  "mark": 1.125
+                },
+                {
+                  "mark": 0
+                }
+              ]
+            },
+            "predecessor": null,
+            "dependencies": []
+          },
+          {
+            "operation": "00000000-0000-4000-8000-000000000006",
+            "table": "papers",
+            "id": "00000000-0000-4000-8000-000000000007",
+            "action": "delete",
+            "baseRevision": 3,
+            "document": null,
+            "predecessor": null,
+            "dependencies": [
+              "00000000-0000-4000-8000-000000000003"
+            ]
+          }
+        ],
+        "review": {
+          "revision": 3
+        }
+      }
+    },
+    "bytes": "{\"payload\":{\"operations\":[{\"action\":\"update\",\"baseRevision\":8,\"dependencies\":[],\"document\":{\"rows\":[{\"mark\":1.125,\"😀\":null,\"\":\"line\\n\\t\\b\\u0001\\\"\\\\ \"},{\"mark\":0}]},\"id\":\"00000000-0000-4000-8000-000000000004\",\"operation\":\"00000000-0000-4000-8000-000000000003\",\"predecessor\":null,\"table\":\"attempts\"},{\"action\":\"delete\",\"baseRevision\":3,\"dependencies\":[\"00000000-0000-4000-8000-000000000003\"],\"document\":null,\"id\":\"00000000-0000-4000-8000-000000000007\",\"operation\":\"00000000-0000-4000-8000-000000000006\",\"predecessor\":null,\"table\":\"papers\"}],\"review\":{\"revision\":3},\"transaction\":\"00000000-0000-4000-8000-000000000008\"},\"scope\":{\"dataset\":\"00000000-0000-4000-8000-000000000001\",\"deployment\":\"fixture\",\"endpoint\":\"https://fixture.invalid\",\"environment\":\"dev\",\"epoch\":\"00000000-0000-4000-8000-000000000002\",\"protocol\":1},\"source\":\"00000000-0000-4000-8000-000000000005\",\"type\":\"push\",\"version\":1}",
+    "digest": "dab291ee0aa05c2296304b1dee986d7b44b8588d887488a359c1a7801a30e9d5"
+  },
+  {
+    "input": {
+      "type": "push",
+      "version": 1,
+      "scope": {
+        "endpoint": "https://fixture.invalid",
+        "deployment": "fixture",
+        "environment": "dev",
+        "dataset": "00000000-0000-4000-8000-000000000001",
+        "epoch": "00000000-0000-4000-8000-000000000002",
+        "protocol": 1
+      },
+      "source": "00000000-0000-4000-8000-000000000005",
+      "payload": {
+        "transaction": "00000000-0000-4000-8000-000000000008",
+        "operations": [
+          {
+            "operation": "00000000-0000-4000-8000-000000000003",
+            "table": "attempts",
+            "id": "00000000-0000-4000-8000-000000000004",
+            "action": "update",
+            "baseRevision": 8,
+            "document": {
+              "rows": [
+                {
+                  "mark": 0
+                },
+                {
+                  "😀": null,
+                  "": "line\n\t\b\u0001\"\\ ",
+                  "mark": 1.125
+                }
+              ]
+            },
+            "predecessor": null,
+            "dependencies": []
+          },
+          {
+            "operation": "00000000-0000-4000-8000-000000000006",
+            "table": "papers",
+            "id": "00000000-0000-4000-8000-000000000007",
+            "action": "delete",
+            "baseRevision": 3,
+            "document": null,
+            "predecessor": null,
+            "dependencies": [
+              "00000000-0000-4000-8000-000000000003"
+            ]
+          }
+        ],
+        "review": {
+          "revision": 3
+        }
+      }
+    },
+    "bytes": "{\"payload\":{\"operations\":[{\"action\":\"update\",\"baseRevision\":8,\"dependencies\":[],\"document\":{\"rows\":[{\"mark\":0},{\"mark\":1.125,\"😀\":null,\"\":\"line\\n\\t\\b\\u0001\\\"\\\\ \"}]},\"id\":\"00000000-0000-4000-8000-000000000004\",\"operation\":\"00000000-0000-4000-8000-000000000003\",\"predecessor\":null,\"table\":\"attempts\"},{\"action\":\"delete\",\"baseRevision\":3,\"dependencies\":[\"00000000-0000-4000-8000-000000000003\"],\"document\":null,\"id\":\"00000000-0000-4000-8000-000000000007\",\"operation\":\"00000000-0000-4000-8000-000000000006\",\"predecessor\":null,\"table\":\"papers\"}],\"review\":{\"revision\":3},\"transaction\":\"00000000-0000-4000-8000-000000000008\"},\"scope\":{\"dataset\":\"00000000-0000-4000-8000-000000000001\",\"deployment\":\"fixture\",\"endpoint\":\"https://fixture.invalid\",\"environment\":\"dev\",\"epoch\":\"00000000-0000-4000-8000-000000000002\",\"protocol\":1},\"source\":\"00000000-0000-4000-8000-000000000005\",\"type\":\"push\",\"version\":1}",
+    "digest": "b6942ad4ef2c93fc35712dbf80534eb38df6f718a3c213384489f4d3d9f52728"
+  },
+  {
+    "input": {
+      "type": "push",
+      "version": 1,
+      "scope": {
+        "endpoint": "https://fixture.invalid",
+        "deployment": "fixture",
+        "environment": "dev",
+        "dataset": "00000000-0000-4000-8000-000000000001",
+        "epoch": "00000000-0000-4000-8000-000000000002",
+        "protocol": 1
+      },
+      "source": "00000000-0000-4000-8000-000000000005",
+      "payload": {
+        "transaction": "00000000-0000-4000-8000-000000000008",
+        "operations": [
+          {
+            "operation": "00000000-0000-4000-8000-000000000003",
+            "table": "attempts",
+            "id": "00000000-0000-4000-8000-000000000004",
+            "action": "update",
+            "baseRevision": 8,
+            "document": {
+              "rows": [
+                {
+                  "😀": null,
+                  "": "line\n\t\b\u0001\"\\ ",
+                  "mark": 1.125
+                },
+                {
+                  "mark": 0
+                }
+              ]
+            },
+            "predecessor": null,
+            "dependencies": []
+          },
+          {
+            "operation": "00000000-0000-4000-8000-000000000006",
+            "table": "papers",
+            "id": "00000000-0000-4000-8000-000000000007",
+            "action": "delete",
+            "baseRevision": 3,
+            "document": null,
+            "predecessor": null,
+            "dependencies": [
+              "00000000-0000-4000-8000-000000000003"
+            ]
+          }
+        ],
+        "review": {
+          "revision": 4
+        }
+      }
+    },
+    "bytes": "{\"payload\":{\"operations\":[{\"action\":\"update\",\"baseRevision\":8,\"dependencies\":[],\"document\":{\"rows\":[{\"mark\":1.125,\"😀\":null,\"\":\"line\\n\\t\\b\\u0001\\\"\\\\ \"},{\"mark\":0}]},\"id\":\"00000000-0000-4000-8000-000000000004\",\"operation\":\"00000000-0000-4000-8000-000000000003\",\"predecessor\":null,\"table\":\"attempts\"},{\"action\":\"delete\",\"baseRevision\":3,\"dependencies\":[\"00000000-0000-4000-8000-000000000003\"],\"document\":null,\"id\":\"00000000-0000-4000-8000-000000000007\",\"operation\":\"00000000-0000-4000-8000-000000000006\",\"predecessor\":null,\"table\":\"papers\"}],\"review\":{\"revision\":4},\"transaction\":\"00000000-0000-4000-8000-000000000008\"},\"scope\":{\"dataset\":\"00000000-0000-4000-8000-000000000001\",\"deployment\":\"fixture\",\"endpoint\":\"https://fixture.invalid\",\"environment\":\"dev\",\"epoch\":\"00000000-0000-4000-8000-000000000002\",\"protocol\":1},\"source\":\"00000000-0000-4000-8000-000000000005\",\"type\":\"push\",\"version\":1}",
+    "digest": "3d9c49ba2ca9e08dc9d919ffaa19faa5134a544e730b606eeb612a5d1d3bf995"
+  },
+  {
+    "input": {
+      "type": "conflict-report",
+      "version": 1,
+      "scope": {
+        "endpoint": "https://fixture.invalid",
+        "deployment": "fixture",
+        "environment": "dev",
+        "dataset": "00000000-0000-4000-8000-000000000001",
+        "epoch": "00000000-0000-4000-8000-000000000002",
+        "protocol": 1
+      },
+      "source": "00000000-0000-4000-8000-000000000005",
+      "payload": {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "numbers": [
+          1e-7,
+          0.000001,
+          100000000000000000000,
+          1e+21,
+          5e-324,
+          1e+23,
+          333333333.3333333,
+          1.7976931348623157e+308,
+          0
+        ]
+      }
+    },
+    "bytes": "{\"payload\":{\"id\":\"00000000-0000-4000-8000-000000000009\",\"numbers\":[1e-7,0.000001,100000000000000000000,1e+21,5e-324,1e+23,333333333.3333333,1.7976931348623157e+308,0]},\"scope\":{\"dataset\":\"00000000-0000-4000-8000-000000000001\",\"deployment\":\"fixture\",\"endpoint\":\"https://fixture.invalid\",\"environment\":\"dev\",\"epoch\":\"00000000-0000-4000-8000-000000000002\",\"protocol\":1},\"source\":\"00000000-0000-4000-8000-000000000005\",\"type\":\"conflict-report\",\"version\":1}",
+    "digest": "76cec3d6bc68879eaeb1929218d619f993b4ea3e46ab944f1745e330f81945d2"
+  }
+]
