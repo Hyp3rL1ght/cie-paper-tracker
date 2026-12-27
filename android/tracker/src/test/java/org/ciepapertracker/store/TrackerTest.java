@@ -725,4 +725,78 @@ public class TrackerTest {
         assertEquals(rows.size(), Bootstrap.state(db).cursor());
         assertEquals(1, Delivery.outstanding(db.s));
     }
+
+    @Test
+    public void frozenReplayKeepsSuccessorAndNeverAdvancesCursor() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject original = first("subjects"), a = original.deepCopy(), b = original.deepCopy();
+        a.addProperty("name", "Sent A");
+        b.addProperty("name", "Offline B");
+        db.execute(write("subjects", a, original), null);
+        JsonObject opA = dump().getAsJsonArray("operations").get(0).getAsJsonObject();
+        String source = Bootstrap.state(db).device();
+        SyncStore.Frozen frozen;
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            frozen = new SyncStore(db, run, scope, source).freeze(string(opA, "transaction"));
+        }
+        reopen();
+        db.execute(write("subjects", b, a), null);
+        JsonObject opB = dump().getAsJsonArray("operations").get(1).getAsJsonObject();
+        JsonObject outcome = receipt(frozen, source, rows.size() + 1);
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            assertEquals(java.util.List.of(frozen), store.frozen());
+            assertNull(store.freeze(string(opB, "transaction")));
+
+            JsonObject altered = outcome.deepCopy();
+            altered.getAsJsonArray("receipts").get(0).getAsJsonObject().add("document", b);
+            assertThrows(IllegalArgumentException.class, () -> store.accept(frozen, altered));
+            db.s.checkpoint = () -> { throw new IllegalStateException("Injected commit interruption"); };
+            assertThrows(IllegalStateException.class, () -> store.accept(frozen, outcome));
+            db.s.checkpoint = () -> {};
+            assertEquals(java.util.List.of(frozen), store.frozen());
+            assertEquals(2, Delivery.outstanding(db.s));
+        }
+        reopen();
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            assertEquals(java.util.List.of(frozen), store.frozen());
+            store.accept(frozen, outcome);
+            assertTrue(store.frozen().isEmpty());
+            assertEquals(b, first("subjects"));
+            assertEquals(rows.size(), Bootstrap.state(db).cursor());
+            assertEquals(1, Delivery.outstanding(db.s));
+            SyncStore.Frozen successor = store.freeze(string(opB, "transaction"));
+            JsonObject member = successor.payload().getAsJsonArray("operations").get(0).getAsJsonObject();
+            assertEquals(opA.get("operation"), member.get("predecessor"));
+            assertEquals(4, member.get("baseRevision").getAsInt());
+            assertEquals(b, member.get("document"));
+        }
+        reopen();
+        JsonObject exported = dump();
+        apply(preview("recovery", JSON.toJson(exported)));
+        assertRecoveryContents(exported);
+    }
+
+    private static JsonObject receipt(SyncStore.Frozen frozen, String source, long sequence) throws Exception {
+        JsonObject op = frozen.payload().getAsJsonArray("operations").get(0).getAsJsonObject();
+        JsonObject receipt = new JsonObject();
+        for (String field : new String[] {"table", "id", "operation", "document"})
+            receipt.add(field, op.get(field));
+        receipt.addProperty("source", source);
+        receipt.addProperty("transaction", frozen.transaction());
+        receipt.addProperty("fingerprint", frozen.fingerprint());
+        receipt.addProperty("revision", op.get("baseRevision").getAsLong() + 1);
+        receipt.addProperty("seq", sequence);
+        JsonArray receipts = new JsonArray();
+        receipts.add(receipt);
+        JsonObject outcome = new JsonObject();
+        outcome.addProperty("status", "duplicate");
+        outcome.addProperty("transaction", frozen.transaction());
+        outcome.addProperty("fingerprint", frozen.fingerprint());
+        outcome.add("receipts", receipts);
+        return outcome;
+    }
 }
