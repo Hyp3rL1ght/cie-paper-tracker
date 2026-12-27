@@ -192,6 +192,152 @@ final class SyncStore {
         });
     }
 
+    static final class NeedsReview extends IOException {
+        NeedsReview() {
+            super("Remote changes need conflict preservation before this group can advance.");
+        }
+    }
+
+    /** Apply a whole clean group or leave the preceding cursor and working copy intact. */
+    void pullClean(JsonObject group, long through) throws IOException {
+        transact(s -> {
+            fields(group, "source transaction after next entries");
+            String origin = string(group, "source"), transaction = uuid(string(group, "transaction"));
+            if (!origin.equals("laptop"))
+                uuid(origin);
+            long cursor = Long.parseLong(s.one("SELECT applied_cursor FROM sync_state"));
+            long after = SyncContract.counter(group.get("after"));
+            long next = SyncContract.counter(group.get("next"));
+            JsonArray entries = group.getAsJsonArray("entries");
+            check(after == cursor && next > after && next <= through && through <= SyncContract.SAFE
+                && !entries.isEmpty() && entries.size() <= MAX_OPERATIONS, "Invalid remote group boundary");
+            if (origin.equals(source)) {
+                long expected = Long.parseLong(s.one("SELECT count(*) FROM sync_delivery"
+                    + " WHERE state='acknowledged' AND json_extract(receipt,'$.transaction')=?"
+                    + " AND json_extract(receipt,'$.seq') IS NOT NULL", transaction));
+                check(expected == entries.size(), "Incomplete remote echo group");
+            }
+            Set<String> operations = new HashSet<>();
+            long sequence = after;
+            for (JsonElement item : entries) {
+                JsonObject entry = item.getAsJsonObject();
+                long current = SyncContract.counter(entry.get("sequence"));
+                check(current > sequence && current <= next
+                    && operations.add(uuid(string(entry, "operation"))), "Invalid remote sequence");
+                pullEntry(s, entry, origin, transaction, current);
+                sequence = current;
+            }
+            check(sequence == next, "Incomplete remote group");
+            s.sql("UPDATE sync_state SET applied_cursor=?", Long.toString(next));
+            changed(s);
+            return null;
+        });
+    }
+
+    private void pullEntry(Store s, JsonObject entry, String origin, String transaction, long sequence)
+            throws IOException {
+        fields(entry, "sequence operation table id revision action document");
+        String t = string(entry, "table"), id = uuid(string(entry, "id")), op = string(entry, "operation");
+        if (!t.equals("attachments"))
+            kind(t);
+        String action = string(entry, "action");
+        long revision = SyncContract.counter(entry.get("revision"));
+        String raw = s.one("SELECT doc FROM sync_remote_records WHERE kind=? AND id=?", t, id);
+        JsonObject remote = raw == null ? null : parse(raw);
+        long previous = remote == null ? 0 : SyncContract.counter(remote.get("revision"));
+        boolean deleted = remote != null && remote.get("deleted").getAsBoolean();
+        check(revision == previous + 1 && switch (action) {
+            case "baseline" -> remote == null && origin.equals("laptop");
+            case "create" -> remote == null;
+            case "recover" -> deleted && origin.equals("laptop");
+            case "update", "delete" -> remote != null && !deleted;
+            default -> false;
+        }, "Invalid remote record history");
+        JsonElement value = entry.get("document");
+        Delivery.document(t, id, value);
+        check(value.isJsonNull() == action.equals("delete"), "Remote document and action disagree");
+        JsonObject document = value.isJsonNull() ? null : value.getAsJsonObject();
+        checkRemoteLinks(s, t, id, document);
+        JsonObject meta = s.meta(t, id);
+        long base = meta == null ? 0 : SyncContract.counter(meta.get("baseRevision"));
+        if (origin.equals(source)) {
+            JsonObject receipt = acknowledged(s, op);
+            check(receipt != null && transaction.equals(string(receipt, "transaction"))
+                && t.equals(string(receipt, "table")) && id.equals(string(receipt, "id"))
+                && revision == SyncContract.counter(receipt.get("revision"))
+                && sequence == SyncContract.counter(receipt.get("seq"))
+                && value.equals(receipt.get("document")), "Remote echo lacks an identical durable receipt");
+        }
+        if (base == revision)
+            check(meta.get("base").equals(value), "Remote history contradicts acknowledged base");
+        if (base < revision) {
+            if (s.one("SELECT 1 FROM sync_outbox o JOIN sync_delivery d USING(operation)"
+                    + " WHERE json_extract(o.doc,'$.table')=? AND json_extract(o.doc,'$.id')=?"
+                    + " AND d.state NOT IN ('acknowledged','resolved') LIMIT 1", t, id) != null)
+                throw new NeedsReview();
+            // Domain checks, generated foreign keys and uniqueness constraints all run
+            // before the boundary commits. A conflict handler can retry from this boundary.
+            s.links(t, id, s.doc(t, id), document, new HashSet<>());
+            if (document == null)
+                s.sql("DELETE FROM " + t + " WHERE id=?", id);
+            else
+                s.sql("INSERT INTO " + t + "(id,doc) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc",
+                    id, JSON.toJson(document));
+            s.record(t, id, Math.addExact(s.revision(t, id), 1), document == null, null);
+            meta = s.meta(t, id);
+            meta.addProperty("baseRevision", revision);
+            meta.add("base", value);
+            s.sql("UPDATE sync_records SET doc=? WHERE kind=? AND id=?", JSON.toJson(meta), t, id);
+        }
+        JsonObject version = new JsonObject();
+        version.addProperty("table", t);
+        version.addProperty("id", id);
+        version.addProperty("sequence", sequence);
+        version.addProperty("revision", revision);
+        version.addProperty("deleted", document == null);
+        version.add("parent", parent(t) == null ? JsonNull.INSTANCE
+            : document != null ? document.get(key(t)) : remote.get("parent"));
+        version.add("document", value);
+        s.sql("INSERT INTO sync_remote_records VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET doc=excluded.doc",
+            t, id, JSON.toJson(version));
+        s.checkpoint.run();
+    }
+
+    private static JsonObject remoteDocument(Store s, String table, String id) {
+        String raw = s.one("SELECT doc FROM sync_remote_records WHERE kind=? AND id=?", table, id);
+        JsonObject record = raw == null ? null : parse(raw);
+        check(record != null && !missing(record, "document"), "Remote parent is missing");
+        return record.getAsJsonObject("document");
+    }
+
+    private static void checkRemoteLinks(Store s, String table, String id, JsonObject document) {
+        if (document == null) {
+            for (String child : TABLES)
+                if (table.equals(parent(child)))
+                    check(s.one("SELECT 1 FROM sync_remote_records WHERE kind=?"
+                        + " AND json_extract(doc,'$.parent')=? AND json_extract(doc,'$.deleted')=0",
+                        child, id) == null, "Remote delete leaves dependent records");
+            if (table.equals("topics"))
+                check(s.one("SELECT 1 FROM sync_remote_records r,json_each(r.doc,'$.document.rows') q"
+                    + " WHERE r.kind='attempts' AND json_extract(q.value,'$.topic')=?", id) == null,
+                    "Remote topic delete leaves question references");
+            return;
+        }
+        if (parent(table) != null)
+            remoteDocument(s, parent(table), string(document, key(table)));
+        if (!table.equals("attempts"))
+            return;
+        JsonObject paper = remoteDocument(s, "papers", string(document, "paper"));
+        JsonObject component = remoteDocument(s, "components", string(paper, "component"));
+        for (JsonElement member : document.getAsJsonArray("rows")) {
+            JsonObject row = member.getAsJsonObject();
+            if (!missing(row, "topic")) {
+                JsonObject topic = remoteDocument(s, "topics", string(row, "topic"));
+                check(component.get("subject").equals(topic.get("subject")), "Remote topic belongs to a different subject");
+            }
+        }
+    }
+
     private static void changed(Store s) {
         s.sql("UPDATE sync_state SET generation=generation+1");
         s.checkpoint.run();

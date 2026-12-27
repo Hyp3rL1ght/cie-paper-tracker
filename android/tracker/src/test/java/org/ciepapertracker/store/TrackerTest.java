@@ -768,6 +768,16 @@ public class TrackerTest {
             assertEquals(b, first("subjects"));
             assertEquals(rows.size(), Bootstrap.state(db).cursor());
             assertEquals(1, Delivery.outstanding(db.s));
+            JsonObject echo = remoteGroup(rows.size(), a);
+            echo.addProperty("source", source);
+            echo.addProperty("transaction", frozen.transaction());
+            echo.addProperty("next", rows.size() + 1);
+            JsonObject event = echo.getAsJsonArray("entries").get(0).getAsJsonObject();
+            event.add("operation", opA.get("operation"));
+            event.addProperty("sequence", rows.size() + 1);
+            store.pullClean(echo, rows.size() + 1);
+            assertEquals(rows.size() + 1, Bootstrap.state(db).cursor());
+            assertEquals(b, first("subjects"));
             SyncStore.Frozen successor = store.freeze(string(opB, "transaction"));
             JsonObject member = successor.payload().getAsJsonArray("operations").get(0).getAsJsonObject();
             assertEquals(opA.get("operation"), member.get("predecessor"));
@@ -798,5 +808,65 @@ public class TrackerTest {
         outcome.addProperty("fingerprint", frozen.fingerprint());
         outcome.add("receipts", receipts);
         return outcome;
+    }
+
+    @Test
+    public void cleanPullRollsBackBadTailAndConflictingWorkingRecord() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject old = first("subjects"), updated = old.deepCopy();
+        updated.addProperty("name", "Laptop update");
+        JsonObject group = remoteGroup(rows.size(), updated);
+        String device = Bootstrap.state(db).device();
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, device);
+            JsonObject partial = group.deepCopy();
+            partial.addProperty("next", rows.size() + 5);
+            assertThrows(IllegalArgumentException.class, () -> store.pullClean(partial, rows.size() + 5));
+            assertEquals(old, first("subjects"));
+            assertEquals(rows.size(), Bootstrap.state(db).cursor());
+            store.pullClean(group, rows.size() + 4);
+        }
+        reopen();
+        assertEquals(updated, first("subjects"));
+        assertEquals(rows.size() + 4, Bootstrap.state(db).cursor());
+        assertEquals(0, Delivery.outstanding(db.s));
+        JsonObject changed = updated.deepCopy();
+        changed.addProperty("name", "Local edit");
+        db.execute(write("subjects", changed, updated), null);
+        JsonObject competing = updated.deepCopy();
+        competing.addProperty("name", "Competing laptop edit");
+        JsonObject incoming = remoteGroup(rows.size() + 4, competing);
+        incoming.getAsJsonArray("entries").get(0).getAsJsonObject().addProperty("revision", 5);
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, device);
+            assertThrows(SyncStore.NeedsReview.class, () -> store.pullClean(incoming, rows.size() + 8));
+        }
+        assertEquals(rows.size() + 4, Bootstrap.state(db).cursor());
+        assertEquals(changed, first("subjects"));
+        JsonObject exported = dump();
+        apply(preview("recovery", JSON.toJson(exported)));
+        assertRecoveryContents(exported);
+    }
+
+    private static JsonObject remoteGroup(long after, JsonObject updated) {
+        JsonObject group = new JsonObject();
+        group.addProperty("source", "laptop");
+        group.addProperty("transaction", uid());
+        group.addProperty("after", after);
+        group.addProperty("next", after + 4);
+        JsonObject entry = new JsonObject();
+        entry.addProperty("operation", uid());
+        entry.addProperty("table", "subjects");
+        entry.add("id", updated.get("id"));
+        entry.addProperty("action", "update");
+        entry.addProperty("revision", 4);
+        entry.addProperty("sequence", after + 4);
+        entry.add("document", updated);
+        JsonArray entries = new JsonArray();
+        entries.add(entry);
+        group.add("entries", entries);
+        return group;
     }
 }
