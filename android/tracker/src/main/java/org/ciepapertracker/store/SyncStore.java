@@ -132,6 +132,82 @@ final class SyncStore {
         });
     }
 
+    long cursor() throws IOException {
+        return transact(s -> Long.parseLong(s.one("SELECT applied_cursor FROM sync_state")));
+    }
+
+    List<String> readyCandidates() throws IOException {
+        return transact(s -> {
+            List<String> result = new ArrayList<>();
+            try (var rows = s.stmt("SELECT json_extract(o.doc,'$.transaction')"
+                     + " FROM sync_outbox o JOIN sync_delivery d USING(operation)"
+                     + " WHERE d.state='pending' GROUP BY 1 ORDER BY min(o.rowid)")) {
+                while (rows.step()) result.add(rows.getText(0));
+            }
+            return result;
+        });
+    }
+
+    List<String> conflictIds(boolean unreported) throws IOException {
+        return transact(s -> {
+            List<String> ids = new ArrayList<>();
+            try (var rows = s.stmt("SELECT id FROM sync_conflicts"
+                     + " WHERE json_extract(doc,'$.reconciled') IS NOT 1"
+                     + (unreported ? " AND json_extract(doc,'$.reported') IS NOT 1" : "")
+                     + " ORDER BY rowid")) {
+                while (rows.step()) ids.add(rows.getText(0));
+            }
+            return ids;
+        });
+    }
+
+    JsonObject report(String id) throws IOException {
+        return transact(s -> {
+            JsonObject conflict = parse(s.one("SELECT doc FROM sync_conflicts WHERE id=?", uuid(id)));
+            JsonObject report = new JsonObject();
+            for (String key : List.of("id", "version", "reason", "operations", "evidence"))
+                report.add(key, conflict.get(key));
+            return report;
+        });
+    }
+
+    void reported(JsonObject sent, JsonObject outcome) throws IOException {
+        transact(s -> {
+            String id = string(sent, "id");
+            String fingerprint = SyncContract.fingerprint(SyncContract.logical("conflict-report", scope, source, sent));
+            check(id.equals(string(outcome, "report")) && id.equals(string(outcome, "conflict"))
+                && fingerprint.equals(string(outcome, "fingerprint"))
+                && Set.of("reported", "duplicate").contains(string(outcome, "status"))
+                && SyncContract.counter(outcome.get("version")) >= SyncContract.counter(sent.get("version")),
+                "Conflict report was not acknowledged");
+            s.sql("UPDATE sync_conflicts SET doc=json_set(doc,'$.reported',1) WHERE id=?", id);
+            changed(s);
+            return null;
+        });
+    }
+
+    void deferred(Frozen frozen, String status) throws IOException {
+        String message = switch (status) {
+            case "dependency_missing" -> "Laptop dependency unavailable";
+            case "invalid" -> "Laptop rejected the proposal";
+            case "conflict" -> "Laptop reported a conflict";
+            default -> throw new IllegalArgumentException("Invalid deferred status");
+        };
+        transact(s -> {
+            check(frozen.fingerprint().equals(s.one("SELECT fingerprint FROM sync_frozen WHERE tx=?",
+                frozen.transaction())), "Frozen request changed");
+            s.sql("UPDATE sync_delivery SET error=? WHERE state='frozen' AND operation IN"
+                + " (SELECT operation FROM sync_outbox WHERE json_extract(doc,'$.transaction')=?)",
+                message, frozen.transaction());
+            changed(s);
+            return null;
+        });
+    }
+
+    long remaining() throws IOException {
+        return transact(s -> Delivery.outstanding(s));
+    }
+
     private static JsonObject acknowledged(Store s, String operation) {
         String raw = s.one("SELECT receipt FROM sync_delivery WHERE operation=? AND state='acknowledged'",
             uuid(operation));

@@ -932,6 +932,173 @@ public class TrackerTest {
         assertRecoveryContents(backup);
     }
 
+    @Test
+    public void manualExchangeRetriesLostUploadUnderRenewedRegistration() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject old = first("subjects"), proposed = old.deepCopy();
+        proposed.addProperty("name", "Offline work");
+        db.execute(write("subjects", proposed, old), null);
+        long anchor = rows.size();
+        String device = Bootstrap.state(db).device(), initial = uid(), renewed = uid();
+        JsonObject[] captured = new JsonObject[1];
+        SyncRunner firstRun = SyncRunner.acquire(db, db.s.activation());
+        SyncExchange first = new SyncExchange(db, firstRun, scope, device, initial, (path, body) -> {
+            if (path.equals("status")) return status(scope, device, initial, anchor);
+            assertEquals("push", path);
+            captured[0] = body.getAsJsonArray("groups").get(0).getAsJsonObject().deepCopy();
+            throw new IOException("response lost after commit");
+        });
+        assertThrows(IOException.class, first::exchange);
+        reopen();
+
+        JsonObject wire = captured[0], op = wire.getAsJsonArray("operations").get(0).getAsJsonObject();
+        String tx = string(wire, "transaction");
+        long high = anchor + 4;
+        JsonObject echo = remoteGroup(anchor, proposed);
+        echo.addProperty("source", device);
+        echo.addProperty("transaction", tx);
+        echo.getAsJsonArray("entries").get(0).getAsJsonObject().add("operation", op.get("operation"));
+        byte[] bytes = SyncContract.logical("push", scope, device, wire);
+        SyncStore.Frozen frozen = new SyncStore.Frozen(tx,
+            new String(bytes, java.nio.charset.StandardCharsets.UTF_8), SyncContract.fingerprint(bytes));
+        java.util.List<String> calls = new java.util.ArrayList<>();
+        SyncRunner secondRun = SyncRunner.acquire(db, db.s.activation());
+        SyncExchange second = new SyncExchange(db, secondRun, scope, device, renewed, (path, body) -> {
+            calls.add(path);
+            JsonObject response = status(scope, device, renewed, high);
+            if (path.equals("status")) return response;
+            if (path.equals("push")) {
+                assertEquals(renewed, string(body, "registration"));
+                assertEquals(wire, body.getAsJsonArray("groups").get(0));
+                JsonArray outcomes = new JsonArray();
+                outcomes.add(receipt(frozen, device, high));
+                response.add("outcomes", outcomes);
+            } else if (path.startsWith("changes?")) {
+                response.addProperty("after", anchor);
+                response.addProperty("through", high);
+                response.addProperty("next", high);
+                response.addProperty("hasMore", false);
+                JsonArray groups = new JsonArray();
+                groups.add(echo);
+                response.add("groups", groups);
+            } else {
+                assertEquals("ack", path);
+                assertEquals(high, body.get("cursor").getAsLong());
+                response.add("conflicts", new JsonArray());
+            }
+            return response;
+        });
+        SyncExchange.Result result = second.exchange();
+        assertEquals(java.util.List.of("status", "push", "changes?after=" + anchor + "&through=" + high,
+            "status", "ack"), calls);
+        assertEquals(high, result.cursor());
+        assertEquals(0, result.remaining());
+        assertEquals(proposed, first("subjects"));
+    }
+
+    @Test
+    public void wrongRegistrationAndMalformedPageDoNotAdvance() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        String device = Bootstrap.state(db).device(), registration = uid();
+        long anchor = rows.size();
+        for (boolean wrongRegistration : new boolean[] {true, false}) {
+            SyncRunner run = SyncRunner.acquire(db, db.s.activation());
+            SyncExchange exchange = new SyncExchange(db, run, scope, device, registration, (path, body) -> {
+                JsonObject response = status(scope, device, wrongRegistration ? uid() : registration, anchor + 1);
+                if (!path.equals("status")) {
+                    assertTrue(path.startsWith("changes?"));
+                    response.addProperty("after", anchor);
+                    response.addProperty("through", anchor + 1);
+                    response.addProperty("next", anchor + 1);
+                    response.addProperty("hasMore", false);
+                    response.add("groups", new JsonArray());
+                }
+                return response;
+            });
+            assertThrows(IllegalArgumentException.class, exchange::exchange);
+            assertEquals(anchor, Bootstrap.state(db).cursor());
+        }
+    }
+
+    @Test
+    public void reportRetryKeepsOriginalEvidenceAndAckDoesNotReleaseReview() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject old = first("subjects"), local = old.deepCopy(), remote = old.deepCopy();
+        local.addProperty("name", "Local proposal");
+        remote.addProperty("name", "Remote proposal");
+        db.execute(write("subjects", local, old), null);
+        String device = Bootstrap.state(db).device(), registration = uid();
+        long cursor = rows.size() + 4;
+        try (SyncRunner owner = SyncRunner.acquire(db, db.s.activation())) {
+            assertFalse(new SyncStore(db, owner, scope, device).pull(remoteGroup(rows.size(), remote), cursor));
+        }
+
+        JsonObject[] original = new JsonObject[1];
+        for (boolean retry : new boolean[] {false, true}) {
+            SyncRunner run = SyncRunner.acquire(db, db.s.activation());
+            SyncExchange exchange = new SyncExchange(db, run, scope, device, registration, (path, body) -> {
+                JsonObject result = status(scope, device, registration, cursor);
+                if (path.equals("push")) {
+                    JsonObject report = body.getAsJsonArray("reports").get(0).getAsJsonObject();
+                    if (!retry) {
+                        original[0] = report.deepCopy();
+                        throw new IOException("report response lost");
+                    }
+                    assertEquals(original[0], report);
+                    JsonObject outcome = new JsonObject();
+                    outcome.add("report", report.get("id"));
+                    outcome.add("conflict", report.get("id"));
+                    outcome.addProperty("status", "duplicate");
+                    outcome.addProperty("version", 1);
+                    outcome.addProperty("fingerprint", SyncContract.fingerprint(
+                        SyncContract.logical("conflict-report", scope, device, report)));
+                    JsonArray outcomes = new JsonArray();
+                    outcomes.add(outcome);
+                    result.add("outcomes", outcomes);
+                } else if (path.equals("ack")) {
+                    assertEquals(original[0].get("id"), body.getAsJsonArray("conflicts").get(0));
+                    JsonObject item = new JsonObject(), decision = new JsonObject();
+                    item.add("id", original[0].get("id"));
+                    item.addProperty("version", 2);
+                    decision.addProperty("cursor", cursor + 1);
+                    item.add("decision", decision);
+                    JsonArray conflicts = new JsonArray();
+                    conflicts.add(item);
+                    result.add("conflicts", conflicts);
+                } else {
+                    assertEquals("status", path);
+                }
+                return result;
+            });
+            if (!retry) {
+                assertThrows(IOException.class, exchange::exchange);
+                reopen();
+            } else {
+                SyncExchange.Result result = exchange.exchange();
+                assertTrue(result.decisionNeedsReconciliation());
+                assertEquals(1, result.unresolved());
+                assertEquals(cursor, result.cursor());
+                assertEquals(local, first("subjects"));
+            }
+        }
+    }
+
+    private static JsonObject status(JsonObject scope, String device, String registration, long cursor) {
+        JsonObject status = new JsonObject();
+        status.add("scope", scope);
+        status.addProperty("device", device);
+        status.addProperty("registration", registration);
+        status.addProperty("cursor", cursor);
+        status.addProperty("incremental", true);
+        return status;
+    }
+
     private static JsonObject remoteGroup(long after, JsonObject updated) {
         JsonObject group = new JsonObject();
         group.addProperty("source", "laptop");
