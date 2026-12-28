@@ -142,6 +142,46 @@ class Migration(Isolated):
             self.assertEqual(recovery.verify(db, self.root, 1), self.manifest)
             self.assertEqual(domain.snapshot(db), self.original)
 
+    def test_offline_copy_preserves_workspace_and_migrates_only_destination(self):
+        backup = self.root / "backups" / "old.json"
+        archive = self.root / "recovery" / "previous" / "manifest.json"
+        for path in (backup, archive):
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"{}")
+        original = recovery.workspace_hashes(self.root)
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "new-workspace"
+            recovery.copy_offline_workspace(self.root, destination)
+            self.assertTrue((destination / recovery.COPY_MARKER).is_file())
+            with patch.object(store, "ROOT", destination):
+                store.initialize()
+                with store.database(write=False) as db:
+                    self.assertEqual(db.execute("pragma user_version").fetchone(), (4,))
+                    self.assertEqual(domain.snapshot(db), self.original)
+                self.assertEqual(
+                    len(list(destination.glob("recovery/*/portable.json"))), 1
+                )
+            for path in (backup, archive):
+                self.assertEqual(
+                    (destination / path.relative_to(self.root)).read_bytes(), b"{}"
+                )
+        self.assertEqual(recovery.offline_schema(self.root), 1)
+        self.assertEqual(recovery.workspace_hashes(self.root), original)
+
+    def test_offline_copy_refuses_sidecars_and_existing_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "new-workspace"
+            sidecar = self.root / "tracker.sqlite3-wal"
+            sidecar.write_bytes(b"active-or-uncheckpointed")
+            with self.assertRaisesRegex(ValueError, "sidecar files"):
+                recovery.copy_offline_workspace(self.root, destination)
+            self.assertFalse(destination.exists())
+            sidecar.unlink()
+            destination.mkdir()
+            with self.assertRaises(FileExistsError):
+                recovery.copy_offline_workspace(self.root, destination)
+            self.assertEqual(list(destination.iterdir()), [])
+
     def test_equivalence_backups_repeat_and_replay(self):
         before = analytics(self.original)
         store.initialize()

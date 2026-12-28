@@ -45,6 +45,10 @@ MIGRATIONS = (
 )
 
 
+def protected_path(root):
+    return root.resolve() in (Path("/data").resolve(), Path("data").resolve())
+
+
 def initialize():
     with database() as db:
         version = db.execute("pragma user_version").fetchone()[0]
@@ -66,7 +70,7 @@ def initialize():
                 "Refusing to initialize a non-empty unversioned database"
             )
         if version:
-            if ROOT.resolve() in (Path("/data"), Path("data").resolve()):
+            if protected_path(ROOT):
                 raise RuntimeError(
                     "Migration requires a disposable copy outside the live data path"
                 )

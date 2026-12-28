@@ -34,6 +34,7 @@ android/**/signing.properties
 
 # Personal data
 data/
+/data-native/
 backups/
 recovery/
 attachments/

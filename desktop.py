@@ -5,6 +5,7 @@ import errno
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import venv
@@ -64,17 +65,79 @@ def setup():
     print(f"Setup complete. Run {launcher} to start the tracker.")
 
 
-def serve(port):
-    if Path(sys.prefix).resolve() != VENV or not (ROOT / "dist/index.html").is_file():
+def require_setup():
+    if Path(sys.prefix).resolve() != VENV:
         raise RuntimeError(
             "Desktop setup is incomplete. Run the README setup command, then use the launch script."
         )
+
+
+def migrate_copy(source, destination):
+    from backend import recovery, store
+
+    if store.protected_path(destination):
+        raise ValueError("Choose a new destination outside the protected live paths.")
+    if destination.exists():
+        raise ValueError(
+            f"Destination already exists: {destination}. Choose a new directory."
+        )
+    if (source / recovery.COPY_MARKER).exists():
+        raise ValueError(
+            "The source is an incomplete migration copy. Use the original workspace."
+        )
+    version = recovery.offline_schema(source)
+    target = len(store.MIGRATIONS)
+    if not 1 <= version < target:
+        raise ValueError(
+            f"Schema {version} cannot be migrated by this release (schema {target})."
+        )
+
+    print(
+        f"Copying {source} to {destination} for migration from schema {version} to {target}.",
+        flush=True,
+    )
+    recovery.copy_offline_workspace(source, destination)
+    store.initialize()
+    (destination / recovery.COPY_MARKER).unlink()
+    recovery.sync_dir(destination)
+    launcher = r".\start.cmd" if WINDOWS else "./start.sh"
+    print(
+        f'Migration verified. Start the copy with {launcher} --data-dir "{destination}"'
+    )
+
+
+def serve(port):
+    if not (ROOT / "dist/index.html").is_file():
+        raise RuntimeError(
+            "Frontend build is missing. Run the README setup command again."
+        )
     try:
         import uvicorn
+
+        from backend import recovery, store
     except ImportError as exc:
         raise RuntimeError(
             "Python dependencies are missing. Run the README setup command again."
         ) from exc
+
+    workspace = store.ROOT
+    if (workspace / recovery.COPY_MARKER).exists():
+        raise RuntimeError(
+            "This migration copy is incomplete. Retry from the original workspace with a new destination."
+        )
+    if (
+        store.protected_path(workspace)
+        and (workspace / recovery.WORKSPACE_DB).is_file()
+        and not recovery.sqlite_sidecars(workspace)
+    ):
+        version = recovery.offline_schema(workspace)
+        if 0 < version < len(store.MIGRATIONS):
+            launcher = r".\start.cmd" if WINDOWS else "./start.sh"
+            raise RuntimeError(
+                f"Workspace schema {version} needs a verified migration copy (schema {len(store.MIGRATIONS)}). "
+                f"Stop any tracker using this workspace, then run {launcher} --migrate-copy data-native. "
+                f"Launch the new workspace with {launcher} --data-dir data-native."
+            )
 
     # Desktop startup is loopback-only even in an Android or Docker dev shell.
     for name in (
@@ -101,7 +164,6 @@ def serve(port):
 
         try:
             from backend.main import app
-            from backend.store import ROOT as workspace
         except ImportError as exc:
             raise RuntimeError(
                 "Python dependencies are incomplete. Run the README setup command again."
@@ -130,6 +192,15 @@ def main():
     start.add_argument(
         "--port", type=int, default=8080, help="Local port (default: 8080)"
     )
+    start.add_argument(
+        "--data-dir", type=Path, help="Workspace directory (overrides TRACKER_DATA)"
+    )
+    start.add_argument(
+        "--migrate-copy",
+        type=Path,
+        metavar="NEW_DIRECTORY",
+        help="Copy and migrate a stopped workspace without starting a server",
+    )
     args = parser.parse_args()
     if args.command == "start" and not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
@@ -138,12 +209,33 @@ def main():
         if args.command == "setup":
             setup()
         else:
-            serve(args.port)
-    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+            require_setup()
+            workspace = (
+                args.data_dir or Path(os.environ.get("TRACKER_DATA", "data"))
+            ).resolve()
+            if args.migrate_copy is not None:
+                if args.migrate_copy.is_symlink() or args.migrate_copy.is_junction():
+                    raise ValueError(
+                        "Choose a new destination that is not a filesystem link."
+                    )
+                destination = args.migrate_copy.resolve()
+                os.environ["TRACKER_DATA"] = str(destination)
+                migrate_copy(workspace, destination)
+            else:
+                os.environ["TRACKER_DATA"] = str(workspace)
+                serve(args.port)
+    except (
+        ImportError,
+        OSError,
+        RuntimeError,
+        ValueError,
+        sqlite3.Error,
+        subprocess.SubprocessError,
+    ) as exc:
         print(f"Tracker: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        return 130 if args.command == "setup" else 0
+        return 0 if args.command == "start" and args.migrate_copy is None else 130
     return 0
 
 

@@ -15,6 +15,84 @@ from . import domain, journal, sync_contract
 from .models import MODELS
 
 PDF_LIMIT = 20 * 1024 * 1024
+WORKSPACE_DB = "tracker.sqlite3"
+COPY_MARKER = ".migration-in-progress"
+
+
+def sqlite_sidecars(root):
+    return [
+        path
+        for suffix in ("-wal", "-shm", "-journal")
+        if (path := root / (WORKSPACE_DB + suffix)).exists() or path.is_symlink()
+    ]
+
+
+def offline_schema(root):
+    """Read the main database without creating a journal or shared-memory file."""
+    database = root / WORKSPACE_DB
+    if not database.is_file() or database.is_symlink():
+        raise ValueError(f"Expected a regular {WORKSPACE_DB} in {root}.")
+    if sqlite_sidecars(root):
+        raise ValueError(
+            "SQLite sidecar files are present. Stop all tracker servers using this "
+            "workspace cleanly and retry. Keep the sidecar files with the database."
+        )
+    with closing(
+        sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)
+    ) as db:
+        return db.execute("pragma user_version").fetchone()[0]
+
+
+def workspace_hashes(root):
+    database = root / WORKSPACE_DB
+    if not database.is_file() or database.is_symlink():
+        raise ValueError(f"Expected a regular {WORKSPACE_DB} in {root}.")
+    with database.open("rb") as stream:
+        hashes = {WORKSPACE_DB: hashlib.file_digest(stream, "sha256").hexdigest()}
+    for name in ("attachments", "backups", "recovery"):
+        folder = root / name
+        if folder.is_symlink() or folder.is_junction():
+            raise ValueError(f"Refusing a linked workspace directory: {folder}")
+        if folder.exists():
+            if not folder.is_dir():
+                raise ValueError(f"Expected a workspace directory: {folder}")
+            hashes.update(
+                {
+                    f"{name}/{path}": digest
+                    for path, digest in file_hashes(folder).items()
+                }
+            )
+    return hashes
+
+
+def copy_offline_workspace(source, destination):
+    """Make a verified copy of a stopped workspace without opening it for writing."""
+    if (
+        source == destination
+        or source in destination.parents
+        or destination in source.parents
+    ):
+        raise ValueError("Choose a new directory outside the source workspace.")
+    offline_schema(source)
+    original = workspace_hashes(source)
+    destination.mkdir(mode=0o700)
+    write_file(destination / COPY_MARKER, b"Incomplete desktop workspace migration\n")
+    shutil.copy2(
+        source / WORKSPACE_DB, destination / WORKSPACE_DB, follow_symlinks=False
+    )
+    for name in ("attachments", "backups", "recovery"):
+        if (source / name).is_dir():
+            shutil.copytree(source / name, destination / name, symlinks=True)
+    if (
+        workspace_hashes(destination) != original
+        or workspace_hashes(source) != original
+        or sqlite_sidecars(source)
+    ):
+        raise RuntimeError(
+            "Source changed during copying. Stop the tracker and retry with a new destination."
+        )
+    sync_tree(destination)
+    sync_dir(destination.parent)
 
 
 def validate_pdf(raw, digest):
@@ -403,7 +481,7 @@ def capture(db, root):
 def file_hashes(folder):
     hashes = {}
     for path in folder.rglob("*"):
-        if path.is_symlink():
+        if path.is_symlink() or path.is_junction():
             raise ValueError("Unexpected link in recovery files")
         if path.is_file():
             with path.open("rb") as stream:

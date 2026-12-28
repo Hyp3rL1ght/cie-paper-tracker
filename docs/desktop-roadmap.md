@@ -19,3 +19,9 @@ Attachment and recovery writes propagate directory flush errors. Windows uses a 
 - Linux passed fresh and repeated setup, a loopback-only launch without Node on PATH, port conflict and repeated launch checks, marking, PDF attachment, restart persistence, restore and clean shutdown. The default workspace rejected a legacy database, and a disposable v1 copy migrated to v4 with a verified recovery point.
 - 39 focused Python tests and two frontend suites passed. Ruff, ESLint, TypeScript and the Vite production build passed. The loaded dashboard was checked in Firefox at 1440 and 390 pixels. Graphify was refreshed incrementally.
 - Pinned Python wheels resolved for Windows x64 with Python 3.14. Native Windows setup and NTFS recovery, and native macOS startup, still need smoke tests. Standalone packaging follows in desktop distribution.
+
+### Legacy workspace startup fix
+
+The repository's native workspace was on SQLite schema 1. The launcher now points users at `--migrate-copy` when a protected workspace needs schema 4. The command verifies a fresh copy, applies the existing migrations to it and retains the recovery point. Use `--data-dir` to launch the new workspace. The README also records the Docker full-backup transfer to native. [Migration and transfer instructions](../README.md#migrate-an-older-native-workspace)
+
+The real source was inspected read-only. An isolated copy migrated from 1 to 4 and served the original study records before clean shutdown. Original file contents and modification times matched. The 38 focused migration and storage tests passed, including portable restore with shared PDFs. Graphify was refreshed incrementally.

@@ -35,7 +35,24 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080) after startup. Stop with **C
 
 The launcher binds only to loopback. Records and PDFs live in `data/` by default. Set `TRACKER_DATA` before launch to choose another workspace. Relative paths resolve from the checkout. On Windows, use a writable local NTFS directory for the workspace. Attachment publishing and recovery require directory flushes, so an unsupported filesystem or insufficient permissions can cause these writes to fail.
 
-To update, export a [full backup](#back-up-and-restore), stop the server, update the checkout, run setup again and launch. An older database in a protected live path requires a disposable copy for migration. Keep the original workspace and attachments together, copy them to a separate directory, then launch with `TRACKER_DATA` pointing at the copy. Docker remains available. To transfer between native and Docker workspaces, export a full backup from the source and restore it in the destination.
+To update, export a [full backup](#back-up-and-restore), stop the server, update the checkout, run setup again and launch. If the launcher reports an older schema in a protected workspace, follow the copy workflow below.
+
+### Migrate an older native workspace
+
+Stop every tracker process using the source workspace. From the checkout, create a verified, migrated copy in a new directory and launch it.
+
+```sh
+./start.sh --migrate-copy data-native
+./start.sh --data-dir data-native
+```
+
+On Windows use `.\start.cmd` in place of `./start.sh`. The copy command reads the default `data/` workspace or the source specified by `TRACKER_DATA` or `--data-dir`. It copies the database, attachments, backups and recovery points, verifies the copy, then runs the existing guarded migrations on the destination. It refuses existing destinations and SQLite sidecar files. If sidecars remain, stop the original application cleanly or export a full backup from it. Keep the sidecars with the original database.
+
+After successful verification, use `--data-dir data-native` each time you start, or set `TRACKER_DATA` to the new workspace. A failed migration leaves an incomplete copy for inspection. Retry from the original with a new destination.
+
+### Move from Docker to native
+
+While the Docker tracker is running, export **Settings → Backup & data transfer → Full backup**. Stop the Compose service with `docker compose stop`, which retains its volume. Start a fresh native workspace with `./start.sh --data-dir data-native` (Windows `.\start.cmd --data-dir data-native`), then preview and confirm the full restore in Settings. Verify the restored records and PDFs before retiring the Docker workspace. Full backups transfer study records and referenced PDFs. Keep the Docker volume for its existing backup and recovery history.
 
 ## Phase 7 · isolated pairing test
 
