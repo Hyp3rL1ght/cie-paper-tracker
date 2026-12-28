@@ -3,6 +3,7 @@ import { LocalTransfer } from "./LocalTransfer";
 import { useServices } from "./Services";
 import type { ImportFormat } from "./repository";
 import { AutomaticThresholdSetting } from "./ThresholdLookup";
+import { SyllabusSetup } from "./SyllabusSetup";
 import { useState, type FormEvent } from "react";
 import {
   Plus,
@@ -506,8 +507,10 @@ export function Settings({
   remove: Remove;
 }) {
   const [section, S] = useState(""),
-    [editor, E] = useState<{ k: CatalogTable; item?: Entity } | null>(null);
-  const {pairing} = useServices();
+    [editor, E] = useState<{ k: CatalogTable; item?: Entity } | null>(null),
+    [setupSubject, setSetupSubject] = useState<string>();
+  const {pairing, syllabus} = useServices();
+  const subject = d.subjects.find(row => row.id === setupSubject);
   const groups = [
     ["subjects", "Subjects", "Syllabus codes and subject names", BookOpen],
     [
@@ -565,6 +568,7 @@ export function Settings({
                     <div className="listRow" key={r.id}>
                       <span>{describe(d, k, r)}</span>
                       <div className="actions">
+                        {k === "subjects" && syllabus && <button onClick={() => setSetupSubject(r.id)}>Set up syllabus</button>}
                         <button
                           aria-label={"Edit " + describe(d, k, r)}
                           onClick={() => E({ k, item: r })}
@@ -580,6 +584,9 @@ export function Settings({
                       </div>
                     </div>
                   ))}
+                  {k === "subjects" && syllabus && subject && (
+                    <SyllabusSetup key={subject.id} subject={subject} service={syllabus} close={() => setSetupSubject(undefined)} />
+                  )}
                   {!d[k].length && (
                     <Empty title={"No " + title.toLowerCase() + " yet"} />
                   )}
@@ -599,7 +606,8 @@ export function Settings({
           )}
         </section>
       ))}
-      {editor && <Editor d={d} {...editor} save={save} close={() => E(null)} />}
+      {editor && <Editor d={d} {...editor} save={save} close={() => E(null)}
+        done={syllabus && editor.k === "subjects" && !editor.item ? setSetupSubject : undefined} />}
     </div>
   );
 }

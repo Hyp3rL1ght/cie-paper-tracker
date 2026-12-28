@@ -1,0 +1,654 @@
+{
+  "format": 1,
+  "subjects": {
+    "9702": [{
+      "edition": "9702-2028-2030",
+      "years": [
+        2028,
+        2029,
+        2030,
+        2025,
+        2026,
+        2027
+      ],
+      "sources": [
+        {
+          "url": "https://www.cambridgeinternational.org/Images/744626-2028-2030-syllabus.pdf",
+          "update": "https://www.cambridgeinternational.org/Images/766564-2028-2030-syllabus-update.pdf",
+          "revision": 2,
+          "years": [
+            2028,
+            2029,
+            2030
+          ],
+          "sha256": "468f4a01b9459701e5b21a010fde12538aa16413a25496c311f7ce6fdd585e8c"
+        },
+        {
+          "url": "https://www.cambridgeinternational.org/Images/664565-2025-2027-syllabus.pdf",
+          "update": "https://www.cambridgeinternational.org/Images/766563-2025-2027-syllabus-update.pdf",
+          "revision": 2,
+          "years": [
+            2025,
+            2026,
+            2027
+          ],
+          "sha256": "860f4c66a7a6ad8ab3ab361037485321b91284a002c2e2acc79963f6aad0eb01"
+        }
+      ],
+      "routes": {
+        "AS": [
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        "A2": [
+          [
+            4,
+            5
+          ]
+        ]
+      },
+      "topics": [
+        {"key": "1", "number": "1", "title": "Physical quantities and units", "parent": null, "papers": [1, 2], "page": 16},
+        {"key": "1.1", "number": "1.1", "title": "Physical quantities", "parent": "1", "papers": [1, 2], "page": 16},
+        {"key": "1.2", "number": "1.2", "title": "SI units", "parent": "1", "papers": [1, 2], "page": 16},
+        {"key": "1.3", "number": "1.3", "title": "Errors and uncertainties", "parent": "1", "papers": [1, 2], "page": 16},
+        {"key": "1.4", "number": "1.4", "title": "Scalars and vectors", "parent": "1", "papers": [1, 2], "page": 16},
+        {"key": "2", "number": "2", "title": "Kinematics", "parent": null, "papers": [1, 2], "page": 17},
+        {"key": "2.1", "number": "2.1", "title": "Equations of motion", "parent": "2", "papers": [1, 2], "page": 17},
+        {"key": "3", "number": "3", "title": "Dynamics", "parent": null, "papers": [1, 2], "page": 17},
+        {"key": "3.1", "number": "3.1", "title": "Momentum and Newton’s laws of motion", "parent": "3", "papers": [1, 2], "page": 17},
+        {"key": "3.2", "number": "3.2", "title": "Non-uniform motion", "parent": "3", "papers": [1, 2], "page": 18},
+        {"key": "3.3", "number": "3.3", "title": "Linear momentum and its conservation", "parent": "3", "papers": [1, 2], "page": 18},
+        {"key": "4", "number": "4", "title": "Forces, density and pressure", "parent": null, "papers": [1, 2], "page": 18},
+        {"key": "4.1", "number": "4.1", "title": "Turning effects of forces", "parent": "4", "papers": [1, 2], "page": 18},
+        {"key": "4.2", "number": "4.2", "title": "Equilibrium of forces", "parent": "4", "papers": [1, 2], "page": 18},
+        {"key": "4.3", "number": "4.3", "title": "Density and pressure", "parent": "4", "papers": [1, 2], "page": 19},
+        {"key": "5", "number": "5", "title": "Work, energy and power", "parent": null, "papers": [1, 2], "page": 19},
+        {"key": "5.1", "number": "5.1", "title": "Energy conservation", "parent": "5", "papers": [1, 2], "page": 19},
+        {"key": "5.2", "number": "5.2", "title": "Gravitational potential energy and kinetic energy", "parent": "5", "papers": [1, 2], "page": 19},
+        {"key": "6", "number": "6", "title": "Deformation of solids", "parent": null, "papers": [1, 2], "page": 20},
+        {"key": "6.1", "number": "6.1", "title": "Stress and strain", "parent": "6", "papers": [1, 2], "page": 20},
+        {"key": "6.2", "number": "6.2", "title": "Elastic and plastic behaviour", "parent": "6", "papers": [1, 2], "page": 20},
+        {"key": "7", "number": "7", "title": "Waves", "parent": null, "papers": [1, 2], "page": 20},
+        {"key": "7.1", "number": "7.1", "title": "Progressive waves", "parent": "7", "papers": [1, 2], "page": 20},
+        {"key": "7.2", "number": "7.2", "title": "Transverse and longitudinal waves", "parent": "7", "papers": [1, 2], "page": 21},
+        {"key": "7.3", "number": "7.3", "title": "Doppler effect for sound waves", "parent": "7", "papers": [1, 2], "page": 21},
+        {"key": "7.4", "number": "7.4", "title": "Electromagnetic spectrum", "parent": "7", "papers": [1, 2], "page": 21},
+        {"key": "7.5", "number": "7.5", "title": "Polarisation", "parent": "7", "papers": [1, 2], "page": 21},
+        {"key": "8", "number": "8", "title": "Superposition", "parent": null, "papers": [1, 2], "page": 22},
+        {"key": "8.1", "number": "8.1", "title": "Stationary waves", "parent": "8", "papers": [1, 2], "page": 22},
+        {"key": "8.2", "number": "8.2", "title": "Diffraction", "parent": "8", "papers": [1, 2], "page": 22},
+        {"key": "8.3", "number": "8.3", "title": "Interference", "parent": "8", "papers": [1, 2], "page": 22},
+        {"key": "8.4", "number": "8.4", "title": "The diffraction grating", "parent": "8", "papers": [1, 2], "page": 22},
+        {"key": "9", "number": "9", "title": "Electricity", "parent": null, "papers": [1, 2], "page": 23},
+        {"key": "9.1", "number": "9.1", "title": "Electric current", "parent": "9", "papers": [1, 2], "page": 23},
+        {"key": "9.2", "number": "9.2", "title": "Potential difference and power", "parent": "9", "papers": [1, 2], "page": 23},
+        {"key": "9.3", "number": "9.3", "title": "Resistance and resistivity", "parent": "9", "papers": [1, 2], "page": 23},
+        {"key": "10", "number": "10", "title": "D.C. circuits", "parent": null, "papers": [1, 2], "page": 24},
+        {"key": "10.1", "number": "10.1", "title": "Practical circuits", "parent": "10", "papers": [1, 2], "page": 24},
+        {"key": "10.2", "number": "10.2", "title": "Kirchhoff’s laws", "parent": "10", "papers": [1, 2], "page": 24},
+        {"key": "10.3", "number": "10.3", "title": "Potential dividers", "parent": "10", "papers": [1, 2], "page": 24},
+        {"key": "11", "number": "11", "title": "Particle physics", "parent": null, "papers": [1, 2], "page": 25},
+        {"key": "11.1", "number": "11.1", "title": "Atoms, nuclei and radiation", "parent": "11", "papers": [1, 2], "page": 25},
+        {"key": "11.2", "number": "11.2", "title": "Fundamental particles", "parent": "11", "papers": [1, 2], "page": 25},
+        {"key": "12", "number": "12", "title": "Motion in a circle", "parent": null, "papers": [4], "page": 26},
+        {"key": "12.1", "number": "12.1", "title": "Kinematics of uniform circular motion", "parent": "12", "papers": [4], "page": 26},
+        {"key": "12.2", "number": "12.2", "title": "Centripetal acceleration", "parent": "12", "papers": [4], "page": 26},
+        {"key": "13", "number": "13", "title": "Gravitational fields", "parent": null, "papers": [4], "page": 26},
+        {"key": "13.1", "number": "13.1", "title": "Gravitational field", "parent": "13", "papers": [4], "page": 26},
+        {"key": "13.2", "number": "13.2", "title": "Gravitational force between point masses", "parent": "13", "papers": [4], "page": 26},
+        {"key": "13.3", "number": "13.3", "title": "Gravitational field of a point mass", "parent": "13", "papers": [4], "page": 27},
+        {"key": "13.4", "number": "13.4", "title": "Gravitational potential", "parent": "13", "papers": [4], "page": 27},
+        {"key": "14", "number": "14", "title": "Temperature", "parent": null, "papers": [4], "page": 27},
+        {"key": "14.1", "number": "14.1", "title": "Thermal equilibrium", "parent": "14", "papers": [4], "page": 27},
+        {"key": "14.2", "number": "14.2", "title": "Temperature scales", "parent": "14", "papers": [4], "page": 27},
+        {"key": "14.3", "number": "14.3", "title": "Specific heat capacity and specific latent heat", "parent": "14", "papers": [4], "page": 28},
+        {"key": "15", "number": "15", "title": "Ideal gases", "parent": null, "papers": [4], "page": 28},
+        {"key": "15.1", "number": "15.1", "title": "The mole", "parent": "15", "papers": [4], "page": 28},
+        {"key": "15.2", "number": "15.2", "title": "Equation of state", "parent": "15", "papers": [4], "page": 28},
+        {"key": "15.3", "number": "15.3", "title": "Kinetic theory of gases", "parent": "15", "papers": [4], "page": 28},
+        {"key": "16", "number": "16", "title": "Thermodynamics", "parent": null, "papers": [4], "page": 29},
+        {"key": "16.1", "number": "16.1", "title": "Internal energy", "parent": "16", "papers": [4], "page": 29},
+        {"key": "16.2", "number": "16.2", "title": "The first law of thermodynamics", "parent": "16", "papers": [4], "page": 29},
+        {"key": "17", "number": "17", "title": "Oscillations", "parent": null, "papers": [4], "page": 29},
+        {"key": "17.1", "number": "17.1", "title": "Simple harmonic oscillations", "parent": "17", "papers": [4], "page": 29},
+        {"key": "17.2", "number": "17.2", "title": "Energy in simple harmonic motion", "parent": "17", "papers": [4], "page": 30},
+        {"key": "17.3", "number": "17.3", "title": "Damped and forced oscillations, resonance", "parent": "17", "papers": [4], "page": 30},
+        {"key": "18", "number": "18", "title": "Electric fields", "parent": null, "papers": [4], "page": 30},
+        {"key": "18.1", "number": "18.1", "title": "Electric fields and field lines", "parent": "18", "papers": [4], "page": 30},
+        {"key": "18.2", "number": "18.2", "title": "Uniform electric fields", "parent": "18", "papers": [4], "page": 30},
+        {"key": "18.3", "number": "18.3", "title": "Electric force between point charges", "parent": "18", "papers": [4], "page": 31},
+        {"key": "18.4", "number": "18.4", "title": "Electric field of a point charge", "parent": "18", "papers": [4], "page": 31},
+        {"key": "18.5", "number": "18.5", "title": "Electric potential", "parent": "18", "papers": [4], "page": 31},
+        {"key": "19", "number": "19", "title": "Capacitance", "parent": null, "papers": [4], "page": 31},
+        {"key": "19.1", "number": "19.1", "title": "Capacitors and capacitance", "parent": "19", "papers": [4], "page": 31},
+        {"key": "19.2", "number": "19.2", "title": "Energy stored in a capacitor", "parent": "19", "papers": [4], "page": 32},
+        {"key": "19.3", "number": "19.3", "title": "Discharging a capacitor", "parent": "19", "papers": [4], "page": 32},
+        {"key": "20", "number": "20", "title": "Magnetic fields", "parent": null, "papers": [4], "page": 32},
+        {"key": "20.1", "number": "20.1", "title": "Concept of a magnetic field", "parent": "20", "papers": [4], "page": 32},
+        {"key": "20.2", "number": "20.2", "title": "Force on a current-carrying conductor", "parent": "20", "papers": [4], "page": 32},
+        {"key": "20.3", "number": "20.3", "title": "Force on a moving charge", "parent": "20", "papers": [4], "page": 33},
+        {"key": "20.4", "number": "20.4", "title": "Magnetic fields due to currents", "parent": "20", "papers": [4], "page": 33},
+        {"key": "20.5", "number": "20.5", "title": "Electromagnetic induction", "parent": "20", "papers": [4], "page": 33},
+        {"key": "21", "number": "21", "title": "Alternating currents", "parent": null, "papers": [4], "page": 34},
+        {"key": "21.1", "number": "21.1", "title": "Characteristics of alternating currents", "parent": "21", "papers": [4], "page": 34},
+        {"key": "21.2", "number": "21.2", "title": "Rectification and smoothing", "parent": "21", "papers": [4], "page": 34},
+        {"key": "22", "number": "22", "title": "Quantum physics", "parent": null, "papers": [4], "page": 34},
+        {"key": "22.1", "number": "22.1", "title": "Energy and momentum of a photon", "parent": "22", "papers": [4], "page": 34},
+        {"key": "22.2", "number": "22.2", "title": "Photoelectric effect", "parent": "22", "papers": [4], "page": 35},
+        {"key": "22.3", "number": "22.3", "title": "Wave–particle duality", "parent": "22", "papers": [4], "page": 35},
+        {"key": "22.4", "number": "22.4", "title": "Energy levels in atoms and line spectra", "parent": "22", "papers": [4], "page": 35},
+        {"key": "23", "number": "23", "title": "Nuclear physics", "parent": null, "papers": [4], "page": 36},
+        {"key": "23.1", "number": "23.1", "title": "Mass defect and nuclear binding energy", "parent": "23", "papers": [4], "page": 36},
+        {"key": "23.2", "number": "23.2", "title": "Radioactive decay", "parent": "23", "papers": [4], "page": 36},
+        {"key": "24", "number": "24", "title": "Medical physics", "parent": null, "papers": [4], "page": 37},
+        {"key": "24.1", "number": "24.1", "title": "Production and use of ultrasound", "parent": "24", "papers": [4], "page": 37},
+        {"key": "24.2", "number": "24.2", "title": "Production and use of X-rays", "parent": "24", "papers": [4], "page": 37},
+        {"key": "24.3", "number": "24.3", "title": "PET scanning", "parent": "24", "papers": [4], "page": 38},
+        {"key": "25", "number": "25", "title": "Astronomy and cosmology", "parent": null, "papers": [4], "page": 38},
+        {"key": "25.1", "number": "25.1", "title": "Standard candles", "parent": "25", "papers": [4], "page": 38},
+        {"key": "25.2", "number": "25.2", "title": "Stellar radii", "parent": "25", "papers": [4], "page": 38},
+        {"key": "25.3", "number": "25.3", "title": "Hubble’s law and the Big Bang theory", "parent": "25", "papers": [4], "page": 39},
+        {"key": "p3", "number": null, "title": "Advanced Practical Skills", "parent": null, "papers": [3], "page": 42},
+        {"key": "p3/measure", "number": null, "title": "Manipulation, measurement and observation", "parent": "p3", "papers": [3], "page": 44},
+        {"key": "p3/data", "number": null, "title": "Presentation of data and observations", "parent": "p3", "papers": [3], "page": 45},
+        {"key": "p3/evaluation", "number": null, "title": "Analysis, conclusions and evaluation", "parent": "p3", "papers": [3], "page": 46},
+        {"key": "p5", "number": null, "title": "Planning, Analysis and Evaluation", "parent": null, "papers": [5], "page": 49},
+        {"key": "p5/planning", "number": null, "title": "Planning", "parent": "p5", "papers": [5], "page": 50},
+        {"key": "p5/evaluation", "number": null, "title": "Analysis, conclusions and evaluation", "parent": "p5", "papers": [5], "page": 51}
+      ]
+    }],
+    "9701": [{
+      "edition": "9701-2028-2030",
+      "years": [
+        2028,
+        2029,
+        2030
+      ],
+      "sources": [
+        {
+          "url": "https://www.cambridgeinternational.org/Images/744624-2028-2030-syllabus.pdf",
+          "update": "https://www.cambridgeinternational.org/Images/766560-2028-2030-syllabus-update.pdf",
+          "revision": 2,
+          "years": [
+            2028,
+            2029,
+            2030
+          ],
+          "sha256": "1a1284ecd41eaace3fe8c1c277dd9dcc0d61399be161672d57da8ff1d6f372dc"
+        }
+      ],
+      "routes": {
+        "AS": [
+          [
+            1,
+            2,
+            3
+          ]
+        ],
+        "A2": [
+          [
+            4,
+            5
+          ]
+        ]
+      },
+      "topics": [
+        {"key": "as/physical", "number": null, "title": "Physical chemistry", "parent": null, "papers": [1, 2], "page": 10, "selectable": false},
+        {"key": "1", "number": "1", "title": "Atomic structure", "parent": "as/physical", "papers": [1, 2], "page": 16},
+        {"key": "1.1", "number": "1.1", "title": "Particles in the atom and atomic radius", "parent": "1", "papers": [1, 2], "page": 16},
+        {"key": "1.2", "number": "1.2", "title": "Isotopes", "parent": "1", "papers": [1, 2], "page": 16},
+        {"key": "1.3", "number": "1.3", "title": "Electrons, energy levels and atomic orbitals", "parent": "1", "papers": [1, 2], "page": 17},
+        {"key": "1.4", "number": "1.4", "title": "Ionisation energy", "parent": "1", "papers": [1, 2], "page": 17},
+        {"key": "2", "number": "2", "title": "Atoms, molecules and stoichiometry", "parent": "as/physical", "papers": [1, 2], "page": 18},
+        {"key": "2.1", "number": "2.1", "title": "Relative masses of atoms and molecules", "parent": "2", "papers": [1, 2], "page": 18},
+        {"key": "2.2", "number": "2.2", "title": "The mole and the Avogadro constant", "parent": "2", "papers": [1, 2], "page": 18},
+        {"key": "2.3", "number": "2.3", "title": "Formulas", "parent": "2", "papers": [1, 2], "page": 18},
+        {"key": "2.4", "number": "2.4", "title": "Reacting masses and volumes (of solutions and gases)", "parent": "2", "papers": [1, 2], "page": 19},
+        {"key": "3", "number": "3", "title": "Chemical bonding", "parent": "as/physical", "papers": [1, 2], "page": 19},
+        {"key": "3.1", "number": "3.1", "title": "Electronegativity and bonding", "parent": "3", "papers": [1, 2], "page": 19},
+        {"key": "3.2", "number": "3.2", "title": "Ionic bonding", "parent": "3", "papers": [1, 2], "page": 19},
+        {"key": "3.3", "number": "3.3", "title": "Metallic bonding", "parent": "3", "papers": [1, 2], "page": 20},
+        {"key": "3.4", "number": "3.4", "title": "Covalent bonding and coordinate (dative covalent) bonding", "parent": "3", "papers": [1, 2], "page": 20},
+        {"key": "3.5", "number": "3.5", "title": "Shapes of molecules", "parent": "3", "papers": [1, 2], "page": 21},
+        {"key": "3.6", "number": "3.6", "title": "Intermolecular forces, electronegativity and bond properties", "parent": "3", "papers": [1, 2], "page": 21},
+        {"key": "3.7", "number": "3.7", "title": "Dot-and-cross diagrams", "parent": "3", "papers": [1, 2], "page": 22},
+        {"key": "4", "number": "4", "title": "States of matter", "parent": "as/physical", "papers": [1, 2], "page": 22},
+        {"key": "4.1", "number": "4.1", "title": "The gaseous state: ideal and real gases and pV = nRT", "parent": "4", "papers": [1, 2], "page": 22},
+        {"key": "4.2", "number": "4.2", "title": "Bonding and structure", "parent": "4", "papers": [1, 2], "page": 22},
+        {"key": "5", "number": "5", "title": "Chemical energetics", "parent": "as/physical", "papers": [1, 2], "page": 23},
+        {"key": "5.1", "number": "5.1", "title": "Enthalpy change, ΔH", "parent": "5", "papers": [1, 2], "page": 23},
+        {"key": "5.2", "number": "5.2", "title": "Hess’s law", "parent": "5", "papers": [1, 2], "page": 23},
+        {"key": "6", "number": "6", "title": "Electrochemistry", "parent": "as/physical", "papers": [1, 2], "page": 23},
+        {"key": "6.1", "number": "6.1", "title": "Redox processes: electron transfer and changes in oxidation number (oxidation state)", "parent": "6", "papers": [1, 2], "page": 23},
+        {"key": "7", "number": "7", "title": "Equilibria", "parent": "as/physical", "papers": [1, 2], "page": 24},
+        {"key": "7.1", "number": "7.1", "title": "Chemical equilibria: reversible reactions, dynamic equilibrium", "parent": "7", "papers": [1, 2], "page": 24},
+        {"key": "7.2", "number": "7.2", "title": "Brønsted–Lowry theory of acids and bases", "parent": "7", "papers": [1, 2], "page": 24},
+        {"key": "8", "number": "8", "title": "Reaction kinetics", "parent": "as/physical", "papers": [1, 2], "page": 25},
+        {"key": "8.1", "number": "8.1", "title": "Rate of reaction", "parent": "8", "papers": [1, 2], "page": 25},
+        {"key": "8.2", "number": "8.2", "title": "Effect of temperature on reaction rates and the concept of activation energy", "parent": "8", "papers": [1, 2], "page": 25},
+        {"key": "8.3", "number": "8.3", "title": "Homogeneous and heterogeneous catalysts", "parent": "8", "papers": [1, 2], "page": 25},
+        {"key": "as/inorganic", "number": null, "title": "Inorganic chemistry", "parent": null, "papers": [1, 2], "page": 10, "selectable": false},
+        {"key": "9", "number": "9", "title": "The Periodic Table: chemical periodicity", "parent": "as/inorganic", "papers": [1, 2], "page": 26},
+        {"key": "9.1", "number": "9.1", "title": "Periodicity of physical properties of the elements in Period 3", "parent": "9", "papers": [1, 2], "page": 26},
+        {"key": "9.2", "number": "9.2", "title": "Periodicity of chemical properties of the elements in Period 3", "parent": "9", "papers": [1, 2], "page": 26},
+        {"key": "9.3", "number": "9.3", "title": "Chemical periodicity of other elements", "parent": "9", "papers": [1, 2], "page": 26},
+        {"key": "10", "number": "10", "title": "Group 2", "parent": "as/inorganic", "papers": [1, 2], "page": 27},
+        {"key": "10.1", "number": "10.1", "title": "Similarities and trends in the properties of the Group 2 metals, magnesium to barium, and their compounds", "parent": "10", "papers": [1, 2], "page": 27},
+        {"key": "11", "number": "11", "title": "Group 17", "parent": "as/inorganic", "papers": [1, 2], "page": 27},
+        {"key": "11.1", "number": "11.1", "title": "Physical properties of the Group 17 elements", "parent": "11", "papers": [1, 2], "page": 27},
+        {"key": "11.2", "number": "11.2", "title": "The chemical properties of the halogen elements and the hydrogen halides", "parent": "11", "papers": [1, 2], "page": 27},
+        {"key": "11.3", "number": "11.3", "title": "Some reactions of the halide ions", "parent": "11", "papers": [1, 2], "page": 28},
+        {"key": "11.4", "number": "11.4", "title": "The reactions of chlorine", "parent": "11", "papers": [1, 2], "page": 28},
+        {"key": "12", "number": "12", "title": "Nitrogen and sulfur", "parent": "as/inorganic", "papers": [1, 2], "page": 28},
+        {"key": "12.1", "number": "12.1", "title": "Nitrogen and sulfur", "parent": "12", "papers": [1, 2], "page": 28},
+        {"key": "as/organic", "number": null, "title": "Organic chemistry", "parent": null, "papers": [1, 2], "page": 10, "selectable": false},
+        {"key": "13", "number": "13", "title": "An introduction to AS Level organic chemistry", "parent": "as/organic", "papers": [1, 2], "page": 29},
+        {"key": "13.1", "number": "13.1", "title": "Formulas, functional groups and the naming of organic compounds", "parent": "13", "papers": [1, 2], "page": 31},
+        {"key": "13.2", "number": "13.2", "title": "Characteristic organic reactions", "parent": "13", "papers": [1, 2], "page": 31},
+        {"key": "13.3", "number": "13.3", "title": "Shapes of organic molecules; σ and π bonds", "parent": "13", "papers": [1, 2], "page": 32},
+        {"key": "13.4", "number": "13.4", "title": "Isomerism: structural isomerism and stereoisomerism", "parent": "13", "papers": [1, 2], "page": 32},
+        {"key": "14", "number": "14", "title": "Hydrocarbons", "parent": "as/organic", "papers": [1, 2], "page": 33},
+        {"key": "14.1", "number": "14.1", "title": "Alkanes", "parent": "14", "papers": [1, 2], "page": 33},
+        {"key": "14.2", "number": "14.2", "title": "Alkenes", "parent": "14", "papers": [1, 2], "page": 33},
+        {"key": "15", "number": "15", "title": "Halogen compounds", "parent": "as/organic", "papers": [1, 2], "page": 34},
+        {"key": "15.1", "number": "15.1", "title": "Halogenoalkanes", "parent": "15", "papers": [1, 2], "page": 34},
+        {"key": "16", "number": "16", "title": "Hydroxy compounds", "parent": "as/organic", "papers": [1, 2], "page": 35},
+        {"key": "16.1", "number": "16.1", "title": "Alcohols", "parent": "16", "papers": [1, 2], "page": 35},
+        {"key": "17", "number": "17", "title": "Carbonyl compounds", "parent": "as/organic", "papers": [1, 2], "page": 36},
+        {"key": "17.1", "number": "17.1", "title": "Aldehydes and ketones", "parent": "17", "papers": [1, 2], "page": 36},
+        {"key": "18", "number": "18", "title": "Carboxylic acids and derivatives", "parent": "as/organic", "papers": [1, 2], "page": 36},
+        {"key": "18.1", "number": "18.1", "title": "Carboxylic acids", "parent": "18", "papers": [1, 2], "page": 36},
+        {"key": "18.2", "number": "18.2", "title": "Esters", "parent": "18", "papers": [1, 2], "page": 37},
+        {"key": "19", "number": "19", "title": "Nitrogen compounds", "parent": "as/organic", "papers": [1, 2], "page": 37},
+        {"key": "19.1", "number": "19.1", "title": "Primary amines", "parent": "19", "papers": [1, 2], "page": 37},
+        {"key": "19.2", "number": "19.2", "title": "Nitriles and hydroxynitriles", "parent": "19", "papers": [1, 2], "page": 37},
+        {"key": "20", "number": "20", "title": "Polymerisation", "parent": "as/organic", "papers": [1, 2], "page": 37},
+        {"key": "20.1", "number": "20.1", "title": "Addition polymerisation", "parent": "20", "papers": [1, 2], "page": 37},
+        {"key": "21", "number": "21", "title": "Organic synthesis", "parent": "as/organic", "papers": [1, 2], "page": 38},
+        {"key": "21.1", "number": "21.1", "title": "Organic synthesis", "parent": "21", "papers": [1, 2], "page": 38},
+        {"key": "as/analysis", "number": null, "title": "Analysis", "parent": null, "papers": [1, 2], "page": 10, "selectable": false},
+        {"key": "22", "number": "22", "title": "Analytical techniques", "parent": "as/analysis", "papers": [1, 2], "page": 38},
+        {"key": "22.1", "number": "22.1", "title": "Infrared spectroscopy", "parent": "22", "papers": [1, 2], "page": 38},
+        {"key": "22.2", "number": "22.2", "title": "Mass spectrometry", "parent": "22", "papers": [1, 2], "page": 38},
+        {"key": "a2/physical", "number": null, "title": "Physical chemistry", "parent": null, "papers": [4], "page": 10, "selectable": false},
+        {"key": "23", "number": "23", "title": "Chemical energetics", "parent": "a2/physical", "papers": [4], "page": 39},
+        {"key": "23.1", "number": "23.1", "title": "Lattice energy and Born-Haber cycles", "parent": "23", "papers": [4], "page": 39},
+        {"key": "23.2", "number": "23.2", "title": "Enthalpies of solution and hydration", "parent": "23", "papers": [4], "page": 39},
+        {"key": "23.3", "number": "23.3", "title": "Entropy change, ΔS", "parent": "23", "papers": [4], "page": 40},
+        {"key": "23.4", "number": "23.4", "title": "Gibbs free energy change, ΔG", "parent": "23", "papers": [4], "page": 40},
+        {"key": "24", "number": "24", "title": "Electrochemistry", "parent": "a2/physical", "papers": [4], "page": 40},
+        {"key": "24.1", "number": "24.1", "title": "Electrolysis", "parent": "24", "papers": [4], "page": 40},
+        {"key": "24.2", "number": "24.2", "title": "Standard electrode potentials E⦵, standard cell potentials E⦵cell and the Nernst equation", "parent": "24", "papers": [4], "page": 41},
+        {"key": "25", "number": "25", "title": "Equilibria", "parent": "a2/physical", "papers": [4], "page": 42},
+        {"key": "25.1", "number": "25.1", "title": "Acids and bases", "parent": "25", "papers": [4], "page": 42},
+        {"key": "25.2", "number": "25.2", "title": "Partition coefficients", "parent": "25", "papers": [4], "page": 42},
+        {"key": "26", "number": "26", "title": "Reaction kinetics", "parent": "a2/physical", "papers": [4], "page": 43},
+        {"key": "26.1", "number": "26.1", "title": "Simple rate equations, orders of reaction and rate constants", "parent": "26", "papers": [4], "page": 43},
+        {"key": "26.2", "number": "26.2", "title": "Homogeneous and heterogeneous catalysts", "parent": "26", "papers": [4], "page": 43},
+        {"key": "a2/inorganic", "number": null, "title": "Inorganic chemistry", "parent": null, "papers": [4], "page": 10, "selectable": false},
+        {"key": "27", "number": "27", "title": "Group 2", "parent": "a2/inorganic", "papers": [4], "page": 44},
+        {"key": "27.1", "number": "27.1", "title": "Similarities and trends in the properties of the Group 2 metals, magnesium to barium, and their compounds", "parent": "27", "papers": [4], "page": 44},
+        {"key": "28", "number": "28", "title": "Chemistry of transition elements", "parent": "a2/inorganic", "papers": [4], "page": 44},
+        {"key": "28.1", "number": "28.1", "title": "General physical and chemical properties of the first row of transition elements, titanium to copper", "parent": "28", "papers": [4], "page": 44},
+        {"key": "28.2", "number": "28.2", "title": "General characteristic chemical properties of the first row of transition elements, titanium to copper", "parent": "28", "papers": [4], "page": 45},
+        {"key": "28.3", "number": "28.3", "title": "Colour of complexes", "parent": "28", "papers": [4], "page": 45},
+        {"key": "28.4", "number": "28.4", "title": "Stereoisomerism in transition element complexes", "parent": "28", "papers": [4], "page": 46},
+        {"key": "28.5", "number": "28.5", "title": "Stability constants, Kstab", "parent": "28", "papers": [4], "page": 46},
+        {"key": "a2/organic", "number": null, "title": "Organic chemistry", "parent": null, "papers": [4], "page": 10, "selectable": false},
+        {"key": "29", "number": "29", "title": "An introduction to A Level organic chemistry", "parent": "a2/organic", "papers": [4], "page": 46},
+        {"key": "29.1", "number": "29.1", "title": "Formulas, functional groups and the naming of organic compounds", "parent": "29", "papers": [4], "page": 48},
+        {"key": "29.2", "number": "29.2", "title": "Characteristic organic reactions", "parent": "29", "papers": [4], "page": 48},
+        {"key": "29.3", "number": "29.3", "title": "Shapes of aromatic organic molecules; σ and π bonds", "parent": "29", "papers": [4], "page": 48},
+        {"key": "29.4", "number": "29.4", "title": "Optical isomerism", "parent": "29", "papers": [4], "page": 48},
+        {"key": "30", "number": "30", "title": "Hydrocarbons", "parent": "a2/organic", "papers": [4], "page": 49},
+        {"key": "30.1", "number": "30.1", "title": "Arenes", "parent": "30", "papers": [4], "page": 49},
+        {"key": "31", "number": "31", "title": "Halogen compounds", "parent": "a2/organic", "papers": [4], "page": 49},
+        {"key": "31.1", "number": "31.1", "title": "Halogen compounds", "parent": "31", "papers": [4], "page": 49},
+        {"key": "32", "number": "32", "title": "Hydroxy compounds", "parent": "a2/organic", "papers": [4], "page": 50},
+        {"key": "32.1", "number": "32.1", "title": "Alcohols", "parent": "32", "papers": [4], "page": 50},
+        {"key": "32.2", "number": "32.2", "title": "Phenol", "parent": "32", "papers": [4], "page": 50},
+        {"key": "33", "number": "33", "title": "Carboxylic acids and derivatives", "parent": "a2/organic", "papers": [4], "page": 50},
+        {"key": "33.1", "number": "33.1", "title": "Carboxylic acids", "parent": "33", "papers": [4], "page": 50},
+        {"key": "33.2", "number": "33.2", "title": "Esters", "parent": "33", "papers": [4], "page": 51},
+        {"key": "33.3", "number": "33.3", "title": "Acyl chlorides", "parent": "33", "papers": [4], "page": 51},
+        {"key": "34", "number": "34", "title": "Nitrogen compounds", "parent": "a2/organic", "papers": [4], "page": 51},
+        {"key": "34.1", "number": "34.1", "title": "Primary and secondary amines", "parent": "34", "papers": [4], "page": 51},
+        {"key": "34.2", "number": "34.2", "title": "Phenylamine and azo compounds", "parent": "34", "papers": [4], "page": 52},
+        {"key": "34.3", "number": "34.3", "title": "Amides", "parent": "34", "papers": [4], "page": 52},
+        {"key": "34.4", "number": "34.4", "title": "Amino acids", "parent": "34", "papers": [4], "page": 52},
+        {"key": "35", "number": "35", "title": "Polymerisation", "parent": "a2/organic", "papers": [4], "page": 53},
+        {"key": "35.1", "number": "35.1", "title": "Condensation polymerisation", "parent": "35", "papers": [4], "page": 53},
+        {"key": "35.2", "number": "35.2", "title": "Predicting the type of polymerisation", "parent": "35", "papers": [4], "page": 53},
+        {"key": "35.3", "number": "35.3", "title": "Degradable polymers", "parent": "35", "papers": [4], "page": 53},
+        {"key": "36", "number": "36", "title": "Organic synthesis", "parent": "a2/organic", "papers": [4], "page": 53},
+        {"key": "36.1", "number": "36.1", "title": "Organic synthesis", "parent": "36", "papers": [4], "page": 53},
+        {"key": "a2/analysis", "number": null, "title": "Analysis", "parent": null, "papers": [4], "page": 10, "selectable": false},
+        {"key": "37", "number": "37", "title": "Analytical techniques", "parent": "a2/analysis", "papers": [4], "page": 54},
+        {"key": "37.1", "number": "37.1", "title": "Thin-layer chromatography", "parent": "37", "papers": [4], "page": 54},
+        {"key": "37.2", "number": "37.2", "title": "Gas / liquid chromatography", "parent": "37", "papers": [4], "page": 54},
+        {"key": "37.3", "number": "37.3", "title": "Carbon-13 NMR spectroscopy", "parent": "37", "papers": [4], "page": 54},
+        {"key": "37.4", "number": "37.4", "title": "Proton (1H) NMR spectroscopy", "parent": "37", "papers": [4], "page": 55},
+        {"key": "p3", "number": null, "title": "Advanced Practical Skills", "parent": null, "papers": [3], "page": 58},
+        {"key": "p3/measure", "number": null, "title": "Manipulation, measurement and observation", "parent": "p3", "papers": [3], "page": 59},
+        {"key": "p3/data", "number": null, "title": "Presentation of data and observations", "parent": "p3", "papers": [3], "page": 60},
+        {"key": "p3/evaluation", "number": null, "title": "Analysis, conclusions and evaluation", "parent": "p3", "papers": [3], "page": 61},
+        {"key": "p5", "number": null, "title": "Planning, Analysis and Evaluation", "parent": null, "papers": [5], "page": 71},
+        {"key": "p5/planning", "number": null, "title": "Planning", "parent": "p5", "papers": [5], "page": 72},
+        {"key": "p5/evaluation", "number": null, "title": "Analysis, conclusions and evaluation", "parent": "p5", "papers": [5], "page": 73}
+      ]
+    }],
+    "9709": [{
+      "edition": "9709-2028-2030",
+      "years": [
+        2028,
+        2029,
+        2030,
+        2026,
+        2027
+      ],
+      "sources": [
+        {
+          "url": "https://www.cambridgeinternational.org/Images/744634-2028-2030-syllabus.pdf",
+          "update": null,
+          "revision": 1,
+          "years": [
+            2028,
+            2029,
+            2030
+          ],
+          "sha256": "5e2bcb5e72870931a6758e26b3d929f2b659ebbcef274bcb12e5009572b0bf03"
+        },
+        {
+          "url": "https://www.cambridgeinternational.org/Images/697427-2026-2027-syllabus.pdf",
+          "update": "https://www.cambridgeinternational.org/Images/723728-2026-2027-syllabus-update.pdf",
+          "revision": 5,
+          "years": [
+            2026,
+            2027
+          ],
+          "sha256": "8f9760322176c7e4a1c21d16d6f0c0b14ea89953e364c225bf6973fff6075764"
+        }
+      ],
+      "routes": {
+        "AS": [
+          [
+            1,
+            2
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            1,
+            5
+          ]
+        ],
+        "A2": [
+          [
+            3,
+            5
+          ],
+          [
+            3,
+            6
+          ],
+          [
+            3,
+            4
+          ]
+        ]
+      },
+      "topics": [
+        {"key": "1", "number": "1", "title": "Pure Mathematics 1 (for Paper 1)", "parent": null, "papers": [1], "page": 19},
+        {"key": "1.1", "number": "1.1", "title": "Quadratics", "parent": "1", "papers": [1], "page": 19},
+        {"key": "1.2", "number": "1.2", "title": "Functions", "parent": "1", "papers": [1], "page": 19},
+        {"key": "1.3", "number": "1.3", "title": "Coordinate geometry", "parent": "1", "papers": [1], "page": 20},
+        {"key": "1.4", "number": "1.4", "title": "Circular measure", "parent": "1", "papers": [1], "page": 20},
+        {"key": "1.5", "number": "1.5", "title": "Trigonometry", "parent": "1", "papers": [1], "page": 21},
+        {"key": "1.6", "number": "1.6", "title": "Series", "parent": "1", "papers": [1], "page": 21},
+        {"key": "1.7", "number": "1.7", "title": "Differentiation", "parent": "1", "papers": [1], "page": 22},
+        {"key": "1.8", "number": "1.8", "title": "Integration", "parent": "1", "papers": [1], "page": 22},
+        {"key": "2", "number": "2", "title": "Pure Mathematics 2 (for Paper 2)", "parent": null, "papers": [2], "page": 23},
+        {"key": "2.1", "number": "2.1", "title": "Algebra", "parent": "2", "papers": [2], "page": 23},
+        {"key": "2.2", "number": "2.2", "title": "Logarithmic and exponential functions", "parent": "2", "papers": [2], "page": 23},
+        {"key": "2.3", "number": "2.3", "title": "Trigonometry", "parent": "2", "papers": [2], "page": 24},
+        {"key": "2.4", "number": "2.4", "title": "Differentiation", "parent": "2", "papers": [2], "page": 24},
+        {"key": "2.5", "number": "2.5", "title": "Integration", "parent": "2", "papers": [2], "page": 25},
+        {"key": "2.6", "number": "2.6", "title": "Numerical solution of equations", "parent": "2", "papers": [2], "page": 25},
+        {"key": "3", "number": "3", "title": "Pure Mathematics 3 (for Paper 3)", "parent": null, "papers": [3], "page": 26},
+        {"key": "3.1", "number": "3.1", "title": "Algebra", "parent": "3", "papers": [3], "page": 26},
+        {"key": "3.2", "number": "3.2", "title": "Logarithmic and exponential functions", "parent": "3", "papers": [3], "page": 27},
+        {"key": "3.3", "number": "3.3", "title": "Trigonometry", "parent": "3", "papers": [3], "page": 27},
+        {"key": "3.4", "number": "3.4", "title": "Differentiation", "parent": "3", "papers": [3], "page": 28},
+        {"key": "3.5", "number": "3.5", "title": "Integration", "parent": "3", "papers": [3], "page": 28},
+        {"key": "3.6", "number": "3.6", "title": "Numerical solution of equations", "parent": "3", "papers": [3], "page": 29},
+        {"key": "3.7", "number": "3.7", "title": "Vectors", "parent": "3", "papers": [3], "page": 29},
+        {"key": "3.8", "number": "3.8", "title": "Differential equations", "parent": "3", "papers": [3], "page": 30},
+        {"key": "3.9", "number": "3.9", "title": "Complex numbers", "parent": "3", "papers": [3], "page": 30},
+        {"key": "4", "number": "4", "title": "Mechanics (for Paper 4)", "parent": null, "papers": [4], "page": 31},
+        {"key": "4.1", "number": "4.1", "title": "Forces and equilibrium", "parent": "4", "papers": [4], "page": 31},
+        {"key": "4.2", "number": "4.2", "title": "Kinematics of motion in a straight line", "parent": "4", "papers": [4], "page": 32},
+        {"key": "4.3", "number": "4.3", "title": "Momentum", "parent": "4", "papers": [4], "page": 32},
+        {"key": "4.4", "number": "4.4", "title": "Newton’s laws of motion", "parent": "4", "papers": [4], "page": 33},
+        {"key": "4.5", "number": "4.5", "title": "Energy, work and power", "parent": "4", "papers": [4], "page": 33},
+        {"key": "5", "number": "5", "title": "Probability & Statistics 1 (for Paper 5)", "parent": null, "papers": [5], "page": 34},
+        {"key": "5.1", "number": "5.1", "title": "Representation of data", "parent": "5", "papers": [5], "page": 34},
+        {"key": "5.2", "number": "5.2", "title": "Permutations and combinations", "parent": "5", "papers": [5], "page": 34},
+        {"key": "5.3", "number": "5.3", "title": "Probability", "parent": "5", "papers": [5], "page": 35},
+        {"key": "5.4", "number": "5.4", "title": "Discrete random variables", "parent": "5", "papers": [5], "page": 35},
+        {"key": "5.5", "number": "5.5", "title": "The normal distribution", "parent": "5", "papers": [5], "page": 36},
+        {"key": "6", "number": "6", "title": "Probability & Statistics 2 (for Paper 6)", "parent": null, "papers": [6], "page": 37},
+        {"key": "6.1", "number": "6.1", "title": "The Poisson distribution", "parent": "6", "papers": [6], "page": 37},
+        {"key": "6.2", "number": "6.2", "title": "Linear combinations of random variables", "parent": "6", "papers": [6], "page": 37},
+        {"key": "6.3", "number": "6.3", "title": "Continuous random variables", "parent": "6", "papers": [6], "page": 38},
+        {"key": "6.4", "number": "6.4", "title": "Sampling and estimation", "parent": "6", "papers": [6], "page": 38},
+        {"key": "6.5", "number": "6.5", "title": "Hypothesis tests", "parent": "6", "papers": [6], "page": 39}
+      ]
+    }],
+    "9231": [{
+      "edition": "9231-2028-2030",
+      "years": [
+        2028,
+        2029,
+        2030,
+        2026,
+        2027
+      ],
+      "sources": [
+        {
+          "url": "https://www.cambridgeinternational.org/Images/744603-2028-2030-syllabus.pdf",
+          "update": null,
+          "revision": 1,
+          "years": [
+            2028,
+            2029,
+            2030
+          ],
+          "sha256": "15224814c4b3265da9e7b35707bf58f2c2f826a536d7b6b40939fbcb0eacf517"
+        },
+        {
+          "url": "https://www.cambridgeinternational.org/Images/697357-2026-2027-syllabus.pdf",
+          "update": "https://www.cambridgeinternational.org/Images/729291-2026-2027-syllabus-update.pdf",
+          "revision": 5,
+          "years": [
+            2026,
+            2027
+          ],
+          "sha256": "65599e6aea802cf8f1cd424989a0b95050ce1d161e4c3f7a577b9397471523b6"
+        }
+      ],
+      "routes": {
+        "AS": [
+          [
+            1,
+            3
+          ],
+          [
+            1,
+            4
+          ]
+        ],
+        "A2": [
+          [
+            2,
+            4
+          ],
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      "topics": [
+        {"key": "1", "number": "1", "title": "Further Pure Mathematics 1 (for Paper 1)", "parent": null, "papers": [1], "page": 16},
+        {"key": "1.1", "number": "1.1", "title": "Roots of polynomial equations", "parent": "1", "papers": [1], "page": 16},
+        {"key": "1.2", "number": "1.2", "title": "Rational functions and graphs", "parent": "1", "papers": [1], "page": 16},
+        {"key": "1.3", "number": "1.3", "title": "Summation of series", "parent": "1", "papers": [1], "page": 16},
+        {"key": "1.4", "number": "1.4", "title": "Matrices", "parent": "1", "papers": [1], "page": 17},
+        {"key": "1.5", "number": "1.5", "title": "Polar coordinates", "parent": "1", "papers": [1], "page": 18},
+        {"key": "1.6", "number": "1.6", "title": "Vectors", "parent": "1", "papers": [1], "page": 18},
+        {"key": "1.7", "number": "1.7", "title": "Proof by induction", "parent": "1", "papers": [1], "page": 19},
+        {"key": "2", "number": "2", "title": "Further Pure Mathematics 2 (for Paper 2)", "parent": null, "papers": [2], "page": 20},
+        {"key": "2.1", "number": "2.1", "title": "Hyperbolic functions", "parent": "2", "papers": [2], "page": 20},
+        {"key": "2.2", "number": "2.2", "title": "Matrices", "parent": "2", "papers": [2], "page": 20},
+        {"key": "2.3", "number": "2.3", "title": "Differentiation", "parent": "2", "papers": [2], "page": 21},
+        {"key": "2.4", "number": "2.4", "title": "Integration", "parent": "2", "papers": [2], "page": 21},
+        {"key": "2.5", "number": "2.5", "title": "Complex numbers", "parent": "2", "papers": [2], "page": 22},
+        {"key": "2.6", "number": "2.6", "title": "Differential equations", "parent": "2", "papers": [2], "page": 22},
+        {"key": "3", "number": "3", "title": "Further Mechanics (for Paper 3)", "parent": null, "papers": [3], "page": 24},
+        {"key": "3.1", "number": "3.1", "title": "Motion of a projectile", "parent": "3", "papers": [3], "page": 24},
+        {"key": "3.2", "number": "3.2", "title": "Equilibrium of a rigid body", "parent": "3", "papers": [3], "page": 24},
+        {"key": "3.3", "number": "3.3", "title": "Circular motion", "parent": "3", "papers": [3], "page": 25},
+        {"key": "3.4", "number": "3.4", "title": "Hooke's law", "parent": "3", "papers": [3], "page": 25},
+        {"key": "3.5", "number": "3.5", "title": "Linear motion under a variable force", "parent": "3", "papers": [3], "page": 25},
+        {"key": "3.6", "number": "3.6", "title": "Momentum", "parent": "3", "papers": [3], "page": 26},
+        {"key": "4", "number": "4", "title": "Further Probability & Statistics (for Paper 4)", "parent": null, "papers": [4], "page": 27},
+        {"key": "4.1", "number": "4.1", "title": "Continuous random variables", "parent": "4", "papers": [4], "page": 27},
+        {"key": "4.2", "number": "4.2", "title": "Inference using normal and t-distributions", "parent": "4", "papers": [4], "page": 27},
+        {"key": "4.3", "number": "4.3", "title": "χ²-tests", "parent": "4", "papers": [4], "page": 28},
+        {"key": "4.4", "number": "4.4", "title": "Non-parametric tests", "parent": "4", "papers": [4], "page": 28},
+        {"key": "4.5", "number": "4.5", "title": "Probability generating functions", "parent": "4", "papers": [4], "page": 29}
+      ]
+    }],
+    "9618": [{
+      "edition": "9618-2027-2029",
+      "years": [
+        2027,
+        2028,
+        2029,
+        2026
+      ],
+      "sources": [
+        {
+          "url": "https://www.cambridgeinternational.org/Images/721397-2027-2029-syllabus.pdf",
+          "update": "https://www.cambridgeinternational.org/Images/747147-2027-2029-syllabus-update.pdf",
+          "revision": 3,
+          "years": [
+            2027,
+            2028,
+            2029
+          ],
+          "sha256": "eac7dddfa6868364b4bf65b5175565ac220ebc61423403a37815882e2c290f4d"
+        },
+        {
+          "url": "https://www.cambridgeinternational.org/Images/697372-2026-syllabus.pdf",
+          "update": "https://www.cambridgeinternational.org/Images/747145-2026-syllabus-update.pdf",
+          "revision": 2,
+          "years": [
+            2026
+          ],
+          "sha256": "bf1b77a2b765d10eb4b005ecae0412add35cf6113ba3218a517893abfc9f2470"
+        }
+      ],
+      "routes": {
+        "AS": [
+          [
+            1,
+            2
+          ]
+        ],
+        "A2": [
+          [
+            3,
+            4
+          ]
+        ]
+      },
+      "topics": [
+        {"key": "1", "number": "1", "title": "Information representation", "parent": null, "papers": [1], "page": 14},
+        {"key": "1.1", "number": "1.1", "title": "Data Representation", "parent": "1", "papers": [1], "page": 14},
+        {"key": "1.2", "number": "1.2", "title": "Multimedia", "parent": "1", "papers": [1], "page": 15},
+        {"key": "1.3", "number": "1.3", "title": "Compression", "parent": "1", "papers": [1], "page": 15},
+        {"key": "2", "number": "2", "title": "Communication", "parent": null, "papers": [1], "page": 16},
+        {"key": "2.1", "number": "2.1", "title": "Networks including the internet", "parent": "2", "papers": [1], "page": 16},
+        {"key": "3", "number": "3", "title": "Hardware", "parent": null, "papers": [1], "page": 17},
+        {"key": "3.1", "number": "3.1", "title": "Computers and their components", "parent": "3", "papers": [1], "page": 17},
+        {"key": "3.2", "number": "3.2", "title": "Logic Gates and Logic Circuits", "parent": "3", "papers": [1], "page": 18},
+        {"key": "4", "number": "4", "title": "Processor Fundamentals", "parent": null, "papers": [1], "page": 19},
+        {"key": "4.1", "number": "4.1", "title": "Central Processing Unit (CPU) Architecture", "parent": "4", "papers": [1], "page": 19},
+        {"key": "4.2", "number": "4.2", "title": "Assembly Language", "parent": "4", "papers": [1], "page": 20},
+        {"key": "4.3", "number": "4.3", "title": "Bit manipulation", "parent": "4", "papers": [1], "page": 22},
+        {"key": "5", "number": "5", "title": "System Software", "parent": null, "papers": [1], "page": 23},
+        {"key": "5.1", "number": "5.1", "title": "Operating Systems", "parent": "5", "papers": [1], "page": 23},
+        {"key": "5.2", "number": "5.2", "title": "Language Translators", "parent": "5", "papers": [1], "page": 23},
+        {"key": "6", "number": "6", "title": "Security, privacy and data integrity", "parent": null, "papers": [1], "page": 24},
+        {"key": "6.1", "number": "6.1", "title": "Data Security", "parent": "6", "papers": [1], "page": 24},
+        {"key": "6.2", "number": "6.2", "title": "Data Integrity", "parent": "6", "papers": [1], "page": 24},
+        {"key": "7", "number": "7", "title": "Ethics and Ownership", "parent": null, "papers": [1], "page": 25},
+        {"key": "7.1", "number": "7.1", "title": "Ethics and Ownership", "parent": "7", "papers": [1], "page": 25},
+        {"key": "8", "number": "8", "title": "Databases", "parent": null, "papers": [1], "page": 25},
+        {"key": "8.1", "number": "8.1", "title": "Database Concepts", "parent": "8", "papers": [1], "page": 25},
+        {"key": "8.2", "number": "8.2", "title": "Database Management Systems (DBMS)", "parent": "8", "papers": [1], "page": 26},
+        {"key": "8.3", "number": "8.3", "title": "Data Definition Language (DDL) and Data Manipulation Language (DML)", "parent": "8", "papers": [1], "page": 26},
+        {"key": "9", "number": "9", "title": "Algorithm Design and Problem-solving", "parent": null, "papers": [2], "page": 27},
+        {"key": "9.1", "number": "9.1", "title": "Computational Thinking Skills", "parent": "9", "papers": [2], "page": 27},
+        {"key": "9.2", "number": "9.2", "title": "Algorithms", "parent": "9", "papers": [2], "page": 27},
+        {"key": "10", "number": "10", "title": "Data Types and Structures", "parent": null, "papers": [2], "page": 28},
+        {"key": "10.1", "number": "10.1", "title": "Data Types and Records", "parent": "10", "papers": [2], "page": 28},
+        {"key": "10.2", "number": "10.2", "title": "Arrays", "parent": "10", "papers": [2], "page": 28},
+        {"key": "10.3", "number": "10.3", "title": "Files", "parent": "10", "papers": [2], "page": 28},
+        {"key": "10.4", "number": "10.4", "title": "Introduction to Abstract Data Types (ADT)", "parent": "10", "papers": [2], "page": 29},
+        {"key": "11", "number": "11", "title": "Programming", "parent": null, "papers": [2], "page": 29},
+        {"key": "11.1", "number": "11.1", "title": "Programming Basics", "parent": "11", "papers": [2], "page": 29},
+        {"key": "11.2", "number": "11.2", "title": "Constructs", "parent": "11", "papers": [2], "page": 29},
+        {"key": "11.3", "number": "11.3", "title": "Structured Programming", "parent": "11", "papers": [2], "page": 30},
+        {"key": "12", "number": "12", "title": "Software Development", "parent": null, "papers": [2], "page": 30},
+        {"key": "12.1", "number": "12.1", "title": "Program Development Life cycle", "parent": "12", "papers": [2], "page": 30},
+        {"key": "12.2", "number": "12.2", "title": "Program Design", "parent": "12", "papers": [2], "page": 30},
+        {"key": "12.3", "number": "12.3", "title": "Program Testing and Maintenance", "parent": "12", "papers": [2], "page": 31},
+        {"key": "13", "number": "13", "title": "Data Representation", "parent": null, "papers": [3], "page": 32},
+        {"key": "13.1", "number": "13.1", "title": "User-defined data types", "parent": "13", "papers": [3], "page": 32},
+        {"key": "13.2", "number": "13.2", "title": "File organisation and access", "parent": "13", "papers": [3], "page": 32},
+        {"key": "13.3", "number": "13.3", "title": "Floating-point numbers, representation and manipulation", "parent": "13", "papers": [3], "page": 33},
+        {"key": "14", "number": "14", "title": "Communication and internet technologies", "parent": null, "papers": [3], "page": 33},
+        {"key": "14.1", "number": "14.1", "title": "Protocols", "parent": "14", "papers": [3], "page": 33},
+        {"key": "14.2", "number": "14.2", "title": "Circuit switching, packet switching", "parent": "14", "papers": [3], "page": 33},
+        {"key": "15", "number": "15", "title": "Hardware and Virtual Machines", "parent": null, "papers": [3], "page": 34},
+        {"key": "15.1", "number": "15.1", "title": "Processors, Parallel Processing and Virtual Machines", "parent": "15", "papers": [3], "page": 34},
+        {"key": "15.2", "number": "15.2", "title": "Boolean Algebra and Logic Circuits", "parent": "15", "papers": [3], "page": 34},
+        {"key": "16", "number": "16", "title": "System Software", "parent": null, "papers": [3], "page": 35},
+        {"key": "16.1", "number": "16.1", "title": "Purposes of an Operating System (OS)", "parent": "16", "papers": [3], "page": 35},
+        {"key": "16.2", "number": "16.2", "title": "Translation Software", "parent": "16", "papers": [3], "page": 35},
+        {"key": "17", "number": "17", "title": "Security", "parent": null, "papers": [3], "page": 36},
+        {"key": "17.1", "number": "17.1", "title": "Encryption, Encryption Protocols and Digital Certificates", "parent": "17", "papers": [3], "page": 36},
+        {"key": "18", "number": "18", "title": "Artificial Intelligence (AI)", "parent": null, "papers": [3], "page": 36},
+        {"key": "18.1", "number": "18.1", "title": "Artificial Intelligence (AI)", "parent": "18", "papers": [3], "page": 36},
+        {"key": "19", "number": "19", "title": "Computational thinking and Problem-solving", "parent": null, "papers": [3, 4], "page": 37},
+        {"key": "19.1", "number": "19.1", "title": "Algorithms", "parent": "19", "papers": [3, 4], "page": 37},
+        {"key": "19.2", "number": "19.2", "title": "Recursion", "parent": "19", "papers": [3, 4], "page": 37},
+        {"key": "20", "number": "20", "title": "Further Programming", "parent": null, "papers": [3, 4], "page": 38},
+        {"key": "20.1", "number": "20.1", "title": "Programming Paradigms", "parent": "20", "papers": [3, 4], "page": 38},
+        {"key": "20.1/low-level", "number": null, "title": "Low-level", "parent": "20.1", "papers": [3], "page": 38},
+        {"key": "20.1/imperative", "number": null, "title": "Imperative (Procedural)", "parent": "20.1", "papers": [3, 4], "page": 38},
+        {"key": "20.1/oop", "number": null, "title": "Object Oriented", "parent": "20.1", "papers": [3, 4], "page": 38},
+        {"key": "20.1/declarative", "number": null, "title": "Declarative", "parent": "20.1", "papers": [3], "page": 38},
+        {"key": "20.2", "number": "20.2", "title": "File Processing and Exception Handling", "parent": "20", "papers": [3, 4], "page": 38}
+      ]
+    }]
+  }
+}

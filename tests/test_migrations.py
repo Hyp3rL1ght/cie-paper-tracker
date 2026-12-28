@@ -156,7 +156,10 @@ class Migration(Isolated):
             with patch.object(store, "ROOT", destination):
                 store.initialize()
                 with store.database(write=False) as db:
-                    self.assertEqual(db.execute("pragma user_version").fetchone(), (4,))
+                    self.assertEqual(
+                        db.execute("pragma user_version").fetchone(),
+                        (len(store.MIGRATIONS),),
+                    )
                     self.assertEqual(domain.snapshot(db), self.original)
                 self.assertEqual(
                     len(list(destination.glob("recovery/*/portable.json"))), 1
@@ -187,7 +190,9 @@ class Migration(Isolated):
         store.initialize()
         self.assertEqual(analytics(main.state()), before)
         with store.database() as db:
-            self.assertEqual(recovery.verify(db, self.root, 4), self.manifest)
+            self.assertEqual(
+                recovery.verify(db, self.root, len(store.MIGRATIONS)), self.manifest
+            )
             self.assertEqual(domain.snapshot(db), self.original)
             first = history(db)
             self.assertEqual(len(first[1]), sum(map(len, self.original.values())))
@@ -320,7 +325,7 @@ class Journal(Isolated):
 
     def state(self):
         with store.database() as db:
-            recovery.verify(db, self.root, 4)
+            recovery.verify(db, self.root, len(store.MIGRATIONS))
             return domain.snapshot(db), history(db)
 
     def test_duplicate_concurrency_and_changed_groups(self):
@@ -493,7 +498,7 @@ class Journal(Isolated):
         with self.assertRaises(FileExistsError):
             recovery.restore_copy(point, target)
         with closing(sqlite3.connect(target / "tracker.sqlite3")) as copy:
-            recovery.verify(copy, target, 4)
+            recovery.verify(copy, target, len(store.MIGRATIONS))
             self.assertEqual((domain.snapshot(copy), history(copy)), before)
         (point / "portable.json").write_bytes(b"bad")
         with self.assertRaisesRegex(RuntimeError, "checksum"):
@@ -630,7 +635,7 @@ class Transfers(Isolated):
                     ).fetchone(),
                     (stats["added"], 1),
                 )
-                recovery.verify(db, store.ROOT, 4)
+                recovery.verify(db, store.ROOT, len(store.MIGRATIONS))
 
     def test_mistake_resolution_and_threshold_cache_history(self):
         from backend import cambridge
@@ -665,7 +670,7 @@ class Transfers(Isolated):
                 ).fetchone(),
                 (2,),
             )
-            recovery.verify(db, store.ROOT, 4)
+            recovery.verify(db, store.ROOT, len(store.MIGRATIONS))
 
 
 class Phase8(Isolated):

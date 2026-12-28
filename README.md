@@ -194,6 +194,14 @@ Docker still publishes only on `127.0.0.1`. Use private Serve and restrict acces
 
 Topical practice uses a source paper and its component for context. Choose **Topical practice** in the marking form, then select that attempt type in Analytics or Topics to review it separately.
 
+### Populate syllabus topics
+
+Open **Settings → Subjects → Set up syllabus**, choose the exam year, stage and paper combination, then preview and apply. The app adds the verified topics in syllabus order. It keeps your existing topic names, IDs and marks. Where a possible match needs review, choose the existing topic to link or leave it for later. In marking, the paper's exam year and component determine the syllabus suggestions. Custom topics and the question's saved tag stay available.
+
+The bundled catalogue is available offline. It covers 2028 in all five standard subjects and shares entries with other verified years where the topic structure and component mapping match. For a year outside the catalogue, use manual topics in **Settings → Syllabus topics**. Full JSON backups include syllabus selections and links. CSV carries topic records and marking tags. Use a current desktop build to restore a backup with catalogue metadata.
+
+This milestone adds SQLite schema 5. To keep an older native workspace intact while upgrading, stop the tracker and use `./start.sh --data-dir OLD_WORKSPACE --migrate-copy NEW_WORKSPACE`, then launch the new workspace with `--data-dir NEW_WORKSPACE`. On Windows use `.\start.cmd` for the same commands.
+
 ## Cambridge threshold retrieval
 
 Use **Fetch Cambridge thresholds** for an individual paper. To look up missing thresholds automatically when opening a full-paper attempt, enable the checkbox in **Settings → Grade thresholds**. Automatic lookup starts off, and the preference is stored in the current browser. Marking, saves and completion work independently of the lookup.

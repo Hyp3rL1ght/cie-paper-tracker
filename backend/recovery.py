@@ -11,7 +11,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-from . import domain, journal, sync_contract
+from . import domain, journal, syllabus, sync_contract
 from .models import MODELS
 
 PDF_LIMIT = 20 * 1024 * 1024
@@ -138,17 +138,23 @@ def recover_held_pdf(db, root, digest, destination):
 def portable(db, root):
     tables = domain.snapshot(db)
     hashes = {a["digest"] for a in tables["attachments"]}
-    return {
+    payload = {
         "format": "cie-backup-v1",
         "tables": tables,
         "files": {h: base64.b64encode(read_pdf(root, h)).decode() for h in hashes},
     }
+    if db.execute("pragma user_version").fetchone()[0] >= 5:
+        catalogue = syllabus.metadata(db)
+        if any(catalogue.values()):
+            payload.update(format="cie-backup-v2", syllabus=catalogue)
+    return payload
 
 
 def stage(payload):
     if (
         not isinstance(payload, dict)
-        or payload.get("format") != "cie-backup-v1"
+        or payload.get("format") not in ("cie-backup-v1", "cie-backup-v2")
+        or ("syllabus" in payload) != (payload.get("format") == "cie-backup-v2")
         or not isinstance(payload.get("tables"), dict)
         or set(payload["tables"]) != set(MODELS)
     ):
@@ -177,6 +183,9 @@ def stage(payload):
                     verified[h] = raw
         if set(verified) != set(files):
             raise ValueError("Backup contains unreferenced attachments")
+        if "syllabus" in payload:
+            syllabus.schema(temp)
+            syllabus.restore_metadata(temp, payload["syllabus"])
         return domain.snapshot(temp), verified
 
 
@@ -196,6 +205,8 @@ def check_schema(db, version):
             journal.registration_schema(reference)
         if version >= 4:
             journal.delivery_schema(reference)
+        if version >= 5:
+            syllabus.schema(reference)
         if objects(reference) != objects(db):
             raise RuntimeError(
                 "Unexpected tracker schema. Check version and recovery copy."
@@ -410,7 +421,7 @@ def write_file(path, data):
 def capture(db, root):
     """Caller holds BEGIN IMMEDIATE. Backup via a separate read-only connection."""
     version = db.execute("pragma user_version").fetchone()[0]
-    if version not in (1, 2, 3, 4) or not db.in_transaction:
+    if version not in (1, 2, 3, 4, 5) or not db.in_transaction:
         raise RuntimeError("Backup requires a locked tracker database")
     original = verify(db, root, version)
     history = history_digest(db, version)
@@ -452,6 +463,8 @@ def capture(db, root):
                 dst
             ) != domain.snapshot(db):
                 raise RuntimeError("Physical backup verification failed")
+            if version >= 5 and syllabus.metadata(dst) != syllabus.metadata(db):
+                raise RuntimeError("Physical syllabus backup verification failed")
         payload = portable(db, root)
         write_file(output / "portable.json", json.dumps(payload).encode())
         tables, _ = stage(json.loads((output / "portable.json").read_bytes()))

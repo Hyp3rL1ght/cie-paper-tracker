@@ -1,5 +1,5 @@
 import type { DB, Entity, Table } from "./data";
-import type { Change, Impact, ImportFormat, Lookup, Services } from "./repository";
+import type { Change, Impact, ImportFormat, Lookup, Services, SyllabusService } from "./repository";
 
 const root = "/api/";
 const preference = "cie-automatic-thresholds";
@@ -52,6 +52,20 @@ export function createHttpServices(): Services {
     });
   }
   return {
+    syllabus: {
+      options: () => api<Awaited<ReturnType<SyllabusService["options"]>>>("syllabus"),
+      preview: (subject, selection) => api(`syllabus/${subject}/preview`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(selection),
+      }),
+      async apply(subject, selection) {
+        const stats = await api<Awaited<ReturnType<SyllabusService["apply"]>>>(`syllabus/${subject}/apply`, {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(selection),
+        });
+        publish();
+        return stats;
+      },
+      forPaper: paper => api(`syllabus/papers/${paper}`),
+    },
     pairing: typeof location !== "undefined" && location.hostname === "127.0.0.1" && location.search === "?pairing"
       ? request => api("pairing-admin", {
           method: "POST", headers: {"Content-Type":"application/json"},

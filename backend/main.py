@@ -7,14 +7,16 @@ import re
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
 
-from . import cambridge, domain, journal, recovery, store, transfer
+from . import cambridge, domain, journal, recovery, store, syllabus, transfer
 from .models import MODELS
 
 
@@ -120,6 +122,99 @@ def state_with_versions():
 
 def record_version(epoch, revision):
     return f"{epoch}.{revision}"
+
+
+class SyllabusSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    year: int = Field(ge=1950, le=2200)
+    stage: Literal["AS", "A2"]
+    papers: list[int] = Field(min_length=1, max_length=6)
+
+
+class SyllabusApply(SyllabusSelection):
+    revision: str = Field(max_length=64)
+    choices: dict[str, UUID] = Field(default_factory=dict, max_length=500)
+
+
+@app.get("/api/syllabus")
+def syllabus_options():
+    with store.database(write=False) as db:
+        return {
+            "subjects": {
+                code: [
+                    {
+                        key: entry[key]
+                        for key in ("years", "edition", "routes", "sources")
+                    }
+                    for entry in editions
+                ]
+                for code, editions in syllabus.CATALOGUE["subjects"].items()
+            },
+            "selections": syllabus.metadata(db)["selections"],
+        }
+
+
+@app.post("/api/syllabus/{subject}/preview")
+def preview_syllabus(subject: UUID, selection: SyllabusSelection):
+    with store.database(write=False) as db:
+        return syllabus.preview(db, str(subject), **selection.model_dump())
+
+
+@app.post("/api/syllabus/{subject}/apply")
+def apply_syllabus(subject: UUID, request: SyllabusApply):
+    uid = str(subject)
+    with store.database() as db:
+        plan = syllabus.preview(db, uid, request.year, request.stage, request.papers)
+        if plan["revision"] != request.revision:
+            raise HTTPException(409, "Topics changed. Preview the syllabus again.")
+        edition = plan["edition"]
+        syllabus.save_selection(
+            db, uid, request.year, request.stage, edition, request.papers
+        )
+        allowed = {
+            row["node"]: {t["id"] for t in row.get("candidates", [])}
+            for row in plan["rows"]
+        }
+        if any(
+            str(topic) not in allowed.get(node, set())
+            for node, topic in request.choices.items()
+        ):
+            raise ValueError("Choose an existing topic offered in the review.")
+        added = linked = unresolved = 0
+        for row in plan["rows"]:
+            node = row["node"]
+            if row["action"] == "present":
+                continue
+            topic = row.get("topic") or request.choices.get(node)
+            if row["action"] == "add":
+                topic = str(uuid4())
+                store.save(
+                    db,
+                    "topics",
+                    {
+                        "id": topic,
+                        "subject": uid,
+                        "name": row["label"],
+                        "version": edition,
+                    },
+                )
+                added += 1
+            elif topic:
+                linked += 1
+            else:
+                unresolved += 1
+                continue
+            db.execute(
+                "INSERT INTO syllabus_links VALUES (?,?,?,?)",
+                (uid, edition, node, str(topic)),
+            )
+        return {"added": added, "linked": linked, "unresolved": unresolved}
+
+
+@app.get("/api/syllabus/papers/{paper}")
+def syllabus_for_paper(paper: UUID):
+    with store.database(write=False) as db:
+        return {"topics": syllabus.paper_topics(db, str(paper))}
 
 
 @app.put("/api/records/{kind}/{uid}")

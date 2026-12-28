@@ -1,6 +1,7 @@
 *
 !backend/
 !backend/*.py
+!backend/syllabus_catalogue.json
 !src/
 !src/*.tsx
 !src/*.ts

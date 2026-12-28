@@ -1,0 +1,197 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException
+
+from backend import domain, main, recovery, store, syllabus, transfer
+
+
+class SyllabusTest(unittest.TestCase):
+    def setUp(self):
+        workspace = tempfile.TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+        self.enterContext(patch.object(store, "ROOT", self.root))
+        store.initialize()
+        self.subjects = {r["code"]: r["id"] for r in main.state()["subjects"]}
+
+    def create(self, kind, **fields):
+        uid = uuid4()
+        return main.write(kind, uid, {"id": str(uid), **fields})
+
+    def selection(self, code, year=2028, stage="AS", papers=None):
+        entry = syllabus.edition_for(code, year)
+        return main.SyllabusSelection(
+            year=year, stage=stage, papers=papers or entry["routes"][stage][0]
+        )
+
+    def apply(self, code, selection, choices=None):
+        uid = UUID(self.subjects[code])
+        plan = main.preview_syllabus(uid, selection)
+        return main.apply_syllabus(
+            uid,
+            main.SyllabusApply(
+                **selection.model_dump(),
+                revision=plan["revision"],
+                choices=choices or {},
+            ),
+        )
+
+    def test_catalogue_has_ordered_unique_nodes_and_verified_applicability(self):
+        self.assertEqual(set(syllabus.CATALOGUE["subjects"]), set(self.subjects))
+        for code, editions in syllabus.CATALOGUE["subjects"].items():
+            seen_years = set()
+            for entry in editions:
+                self.assertFalse(seen_years.intersection(entry["years"]))
+                seen_years.update(entry["years"])
+                ordered = {}
+                for node in entry["topics"]:
+                    self.assertNotIn(node["key"], ordered)
+                    if node["parent"]:
+                        self.assertLessEqual(
+                            set(node["papers"]), set(ordered[node["parent"]]["papers"])
+                        )
+                    self.assertGreater(node["page"], 0)
+                    ordered[node["key"]] = node
+                self.assertEqual(
+                    set(entry["years"]),
+                    {year for doc in entry["sources"] for year in doc["years"]},
+                )
+            self.assertIn(2028, seen_years, code)
+        self.assertNotIn(2027, syllabus.edition_for("9701", 2028)["years"])
+
+    def test_offline_population_for_all_subjects(self):
+        self.assertEqual(len(main.syllabus_options()["subjects"]), 5)
+        for code in self.subjects:
+            for stage in ("AS", "A2"):
+                selection = self.selection(code, stage=stage)
+                self.assertGreater(self.apply(code, selection)["added"], 0)
+                self.assertEqual(self.apply(code, selection)["added"], 0)
+        earlier = self.selection("9709", year=2027)
+        self.assertEqual(self.apply("9709", earlier)["added"], 0)
+        with self.assertRaisesRegex(ValueError, "No verified syllabus"):
+            main.preview_syllabus(
+                UUID(self.subjects["9701"]),
+                main.SyllabusSelection(year=2027, stage="AS", papers=[1, 2, 3]),
+            )
+        with self.assertRaisesRegex(ValueError, "official paper combination"):
+            self.apply("9709", self.selection("9709", papers=[1, 6]))
+
+    def test_review_preserves_names_uuids_and_marking(self):
+        subject = self.subjects["9709"]
+        matched = self.create(
+            "topics", subject=subject, version="2028", name="Quadratics"
+        )
+        review = self.create(
+            "topics", subject=subject, version="School notes", name="Functions"
+        )
+        custom = self.create(
+            "topics", subject=subject, version="School notes", name="Revision questions"
+        )
+        component = self.create(
+            "components", subject=subject, stage="AS", name="1", variant="2"
+        )
+        paper = self.create(
+            "papers", component=component["id"], year=2028, session="May/Jun"
+        )
+        attempt = self.create(
+            "attempts",
+            paper=paper["id"],
+            day="2026-12-28",
+            mode="Detailed",
+            status="Completed",
+            rows=[{"label": "1", "earned": 2, "maximum": 3, "topic": matched["id"]}],
+        )
+        selection = self.selection("9709")
+        plan = main.preview_syllabus(UUID(subject), selection)
+        self.assertEqual(
+            next(r["action"] for r in plan["rows"] if r["node"] == "1.1"), "link"
+        )
+        self.assertEqual(
+            next(r["action"] for r in plan["rows"] if r["node"] == "1.2"), "review"
+        )
+        self.assertEqual(
+            self.apply("9709", selection, {"1.2": review["id"]})["linked"], 2
+        )
+        with self.assertRaises(HTTPException) as caught:
+            main.apply_syllabus(
+                UUID(subject),
+                main.SyllabusApply(**selection.model_dump(), revision=plan["revision"]),
+            )
+        self.assertEqual(caught.exception.status_code, 409)
+        state = main.state()
+        self.assertEqual(state["attempts"], [attempt])
+        self.assertTrue(all(t in state["topics"] for t in (matched, review, custom)))
+        result = main.syllabus_for_paper(UUID(paper["id"]))["topics"]
+        self.assertEqual(
+            [
+                item["id"]
+                for item in result["eligible"]
+                if item["key"] in ("1.1", "1.2")
+            ],
+            [matched["id"], review["id"]],
+        )
+        self.assertTrue(
+            all(item["key"].split(".")[0] == "1" for item in result["eligible"])
+        )
+
+    def test_computing_paper_four_and_physics_practical(self):
+        for code, number, ineligible, eligible in [
+            (
+                "9618",
+                "4",
+                {"18", "20.1/low-level", "20.1/declarative"},
+                {"19", "20.1/oop"},
+            ),
+            ("9702", "3", {"1", "12", "p5"}, {"p3", "p3/data"}),
+        ]:
+            for stage in ("AS", "A2"):
+                self.apply(code, self.selection(code, stage=stage))
+            component = self.create(
+                "components",
+                subject=self.subjects[code],
+                stage="A2",
+                name=number,
+                variant="1",
+            )
+            paper = self.create(
+                "papers", component=component["id"], year=2028, session="May/Jun"
+            )
+            topics = main.syllabus_for_paper(UUID(paper["id"]))["topics"]
+            actual = {item["key"] for item in topics["eligible"]}
+            self.assertTrue(actual.isdisjoint(ineligible))
+            self.assertTrue(actual.issuperset(eligible))
+
+    def test_v4_migration_and_backup_round_trip(self):
+        with patch.object(store, "ROOT", self.root / "old"):
+            with store.database() as db:
+                for version, migrate in enumerate(store.MIGRATIONS[:4], 1):
+                    migrate(db)
+                    db.execute(f"pragma user_version={version}")
+                before = domain.snapshot(db)
+                legacy = transfer.backup(db)
+            store.initialize()
+            with store.database() as db:
+                self.assertEqual(domain.snapshot(db), before)
+                self.assertEqual(syllabus.metadata(db), {"selections": [], "links": []})
+                self.assertEqual(transfer.backup(db), legacy)
+        self.apply("9702", self.selection("9702"))
+        with store.database() as db:
+            payload = transfer.backup(db)
+            self.assertEqual(payload["format"], "cie-backup-v2")
+        with patch.object(store, "ROOT", self.root / "restored"):
+            store.initialize()
+            with store.database() as db:
+                transfer.restore(db, payload, False)
+                self.assertFalse(syllabus.metadata(db)["links"])
+                transfer.restore(db, payload, True)
+                self.assertEqual(transfer.backup(db), payload)
+            store.initialize()
+            with store.database() as db:
+                manifest = recovery.capture(db, store.ROOT)
+                recovery.restore_copy(manifest, self.root / "physical-copy")
+                transfer.restore(db, legacy, True)
+                self.assertFalse(syllabus.metadata(db)["links"])

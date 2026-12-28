@@ -31,3 +31,19 @@ The real source was inspected read-only. An isolated copy migrated from 1 to 4 a
 Read-only inspection confirmed that the production Docker named volume and the repository's native data are different workspaces. The production records remain in the Docker volume, and the native workspace also has distinct records. Restore Docker's full export into a new native workspace and retain both original workspaces. [Docker transfer instructions](../README.md#move-from-docker-to-native)
 
 The background launcher opens the system browser, reuses a healthy tracker for the selected workspace, logs under `.desktop/` and provides authenticated graceful shutdown. The foreground launcher remains available. Linux smoke checks covered launch, browser invocation, foreground and background reuse, workspace and port conflicts, and graceful shutdown. Fifteen focused Python tests passed. The Windows launch and stop scripts still need native verification. [Background launch instructions](../README.md#run-without-a-terminal)
+
+### 2028 syllabus catalogue
+
+The desktop bundle covers these official Cambridge editions. The catalogue records PDF checksums, revision numbers, correction-sheet links and topic page references. It contains headings and component applicability. It works offline.
+
+| Subject | Bundled edition | Earlier years sharing entries |
+| --- | --- | --- |
+| Physics 9702 | [2028–2030](https://www.cambridgeinternational.org/Images/744626-2028-2030-syllabus.pdf) | 2025–2027 |
+| Chemistry 9701 | [2028–2030](https://www.cambridgeinternational.org/Images/744624-2028-2030-syllabus.pdf) | None. The earlier edition differs. |
+| Mathematics 9709 | [2028–2030](https://www.cambridgeinternational.org/Images/744634-2028-2030-syllabus.pdf) | 2026–2027 |
+| Further Mathematics 9231 | [2028–2030](https://www.cambridgeinternational.org/Images/744603-2028-2030-syllabus.pdf) | 2026–2027 |
+| Computer Science 9618 | [2027–2029](https://www.cambridgeinternational.org/Images/721397-2027-2029-syllabus.pdf) | 2027 in the same edition, plus 2026 |
+
+The earlier-year comparison covered numbered headings, their hierarchy and paper availability. Typography-only changes do not create new entries. Official updates were checked for changes to syllabus content and assessment routes. Science practical papers use the practical-skill headings. Computer Science Paper 4 filters out the low-level and declarative programming entries.
+
+Schema 5 adds subject selections and links to existing topic UUIDs. Guarded migration leaves study documents and journal history intact. Preview and apply reconcile existing topics without reassigning mark rows. Full backups round-trip the catalogue links and still accept older backups. All 47 focused Python tests and both frontend test suites passed. Firefox verified the 2028 Mathematics setup and ordered paper-specific marking choices over loopback at desktop and narrow widths. [Setup and upgrade instructions](../README.md#populate-syllabus-topics)

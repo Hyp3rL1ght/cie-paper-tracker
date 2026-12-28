@@ -15,6 +15,8 @@ import {
 } from "./data";
 import { Empty, Field, Select, pairs } from "./ui";
 import { Editor } from "./Catalog";
+import { markingTopicOptions } from "./SyllabusSetup";
+import type { SyllabusTopics } from "./repository";
 export function MarkPage({
   d,
   selected,
@@ -124,7 +126,8 @@ function MarkForm({
   finish: () => void;
   guard: (fn: (() => Promise<boolean>) | null) => void;
 }) {
-  const { local } = useServices();
+  const { local, syllabus } = useServices();
+  const [topicLoad, setTopicLoad] = useState<{ paper: string; topics: SyllabusTopics | null; error?: string }>();
   const completing = useRef(false);
   const [a, A] = useState(initial),
     [status, S] = useState(
@@ -241,6 +244,19 @@ function MarkForm({
     details = p && info(d, p),
     r = result(a, d),
     covered = a.rows.reduce((n, r) => n + (r.maximum || 0), 0);
+  const paperKey = p && `${p.id}/${p.year}/${p.component}/${details?.c.name}/${details?.s.code}`;
+  const subjectTopics = d.topics.filter(topic => topic.subject === details?.s.id);
+  const loadedTopics = topicLoad?.paper === paperKey ? topicLoad : undefined;
+  useEffect(() => {
+    if (!syllabus || !p || !paperKey) return;
+    let current = true;
+    syllabus.forPaper(p.id).then(({topics}) => {
+      if (current) setTopicLoad({ paper: paperKey, topics });
+    }).catch((error: Error) => {
+      if (current) setTopicLoad({ paper: paperKey, topics: null, error: error.message });
+    });
+    return () => { current = false; };
+  }, [syllabus, p, paperKey, d.topics]);
   const current = d.attempts.find((x) => x.id === a.id);
   const stale = local && saved.current && local.changed(saved.current, current) &&
     (!submitting || local.changed(submitting, current));
@@ -366,10 +382,13 @@ function MarkForm({
                         all="Untagged"
                         value={v.topic || ""}
                         onChange={(t) => row(i, { topic: t || null })}
-                        items={d.topics
-                          .filter((t) => t.subject === details?.s.id)
-                          .map((t) => [t.id, t.name + " · " + t.version])}
+                        items={markingTopicOptions(
+                          syllabus && !loadedTopics ? subjectTopics.filter(t => t.id === v.topic) : subjectTopics,
+                          loadedTopics?.topics ?? null,
+                          v.topic,
+                        )}
                       />
+                      {loadedTopics?.error && <small role="alert">Syllabus filter unavailable. {loadedTopics.error}</small>}
                     </Field>
                     <Field label="Mistake category">
                       <input

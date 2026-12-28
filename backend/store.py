@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import domain, journal, recovery
+from . import domain, journal, recovery, syllabus
 
 snapshot = domain.snapshot
 
@@ -42,6 +42,7 @@ MIGRATIONS = (
     migrate_v2,
     journal.registration_schema,
     journal.delivery_schema,
+    syllabus.schema,
 )
 
 
@@ -98,6 +99,17 @@ def initialize():
 
 def save(db, kind, data):
     item = domain.document(kind, data)
+    if (
+        kind == "subjects"
+        and db.execute("pragma user_version").fetchone()[0] >= 5
+        and db.execute(
+            """SELECT 1 FROM subjects WHERE id=? AND json_extract(doc,'$.code')<>?
+            AND (EXISTS(SELECT 1 FROM syllabus_selections WHERE subject=subjects.id)
+                 OR EXISTS(SELECT 1 FROM syllabus_links WHERE subject=subjects.id))""",
+            (item["id"], item["code"]),
+        ).fetchone()
+    ):
+        raise ValueError("Create a separate subject to use a different syllabus code.")
     change = journal.Change(kind, item["id"], item)
     return journal.apply(db, [change])[0]["document"]
 

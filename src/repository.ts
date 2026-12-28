@@ -63,6 +63,30 @@ export interface ThresholdService {
   lookup(paper: string): Promise<Lookup>;
 }
 
+export type SyllabusSelection = { year: number; stage: "AS" | "A2"; papers: number[] };
+export type SyllabusPlan = {
+  revision: string;
+  rows: { node: string; label: string; action: "add" | "link" | "present" | "review"; candidates?: DB["topics"] }[];
+};
+export type SyllabusTopics = {
+  managed: string[];
+  eligible: { id: string; label: string; parent: string | null; key: string }[];
+};
+export interface SyllabusService {
+  options(): Promise<{
+    subjects: Record<string, {
+      years: number[];
+      edition: string;
+      routes: Record<SyllabusSelection["stage"], number[][]>;
+      sources: { url: string; update: string | null; revision: number; years: number[] }[];
+    }[]>;
+    selections: (SyllabusSelection & { subject: string })[];
+  }>;
+  preview(subject: string, selection: SyllabusSelection): Promise<SyllabusPlan>;
+  apply(subject: string, selection: SyllabusSelection & { revision: string; choices: Record<string, string> }): Promise<{ added: number; linked: number; unresolved: number }>;
+  forPaper(paper: string): Promise<{ topics: SyllabusTopics | null }>;
+}
+
 export interface LocalFiles {
   cancel(): Promise<void>;
   saveWithComponent(component: DB["components"][number], paper: Entity, previous: Entity|null): Promise<void>;
@@ -85,6 +109,7 @@ export type PairRequest = Pick<PairInfo, "match" | "registration" | "candidate">
           "confirm" | "unpair" | "check" | "preview" | "activate" | "sync" | "cancel-sync";
 };
 export interface Services {
+  syllabus?: SyllabusService;
   pairing?: (request: PairRequest) => Promise<PairInfo>;
   local?: LocalFiles;
   tracker: TrackerRepository;

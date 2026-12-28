@@ -8,7 +8,7 @@ import secrets
 import time
 from uuid import uuid4
 
-from . import domain, journal, recovery, store
+from . import domain, journal, recovery, store, syllabus
 from .models import MODELS
 
 HEADER = ["table", "id", "record_json"]
@@ -177,6 +177,8 @@ def restore(db, payload, apply):
         for kind, items in tables.items():
             for item in items:
                 domain.insert(db, kind, item)
+        if "syllabus" in payload:
+            syllabus.restore_metadata(db, payload["syllabus"])
         if db.execute("pragma user_version").fetchone()[0] >= 3:
             journal.revoke(db)
         db.execute("UPDATE sync_dataset SET epoch=?", (journal.uid(),))

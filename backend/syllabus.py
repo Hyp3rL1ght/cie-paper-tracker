@@ -1,0 +1,259 @@
+"""Offline syllabus catalogue and links to the workspace's existing topic UUIDs."""
+
+import hashlib
+import json
+import unicodedata
+from pathlib import Path
+
+CATALOGUE = json.loads(
+    Path(__file__).with_name("syllabus_catalogue.json").read_text(encoding="utf-8")
+)
+EDITIONS = {
+    entry["edition"]: (code, entry)
+    for code, editions in CATALOGUE["subjects"].items()
+    for entry in editions
+}
+
+
+def schema(db):
+    db.execute("CREATE UNIQUE INDEX syllabus_topic_subject ON topics(id,parent)")
+    db.execute("""CREATE TABLE syllabus_selections(
+        subject TEXT REFERENCES subjects(id) ON DELETE CASCADE,
+        year INTEGER NOT NULL, stage TEXT NOT NULL,
+        edition TEXT NOT NULL, papers TEXT NOT NULL,
+        PRIMARY KEY(subject,year,stage)
+    ) WITHOUT ROWID""")
+    db.execute("""CREATE TABLE syllabus_links(
+        subject TEXT NOT NULL, edition TEXT NOT NULL, node TEXT NOT NULL, topic TEXT NOT NULL,
+        PRIMARY KEY(subject,edition,node), UNIQUE(subject,edition,topic),
+        FOREIGN KEY(topic,subject) REFERENCES topics(id,parent) ON DELETE CASCADE
+    ) WITHOUT ROWID""")
+
+
+def find_edition(code, year):
+    return next(
+        (
+            entry
+            for entry in CATALOGUE["subjects"].get(code, [])
+            if year in entry["years"]
+        ),
+        None,
+    )
+
+
+def edition_for(code, year):
+    if entry := find_edition(code, year):
+        return entry
+    raise ValueError("No verified syllabus catalogue for this examination year.")
+
+
+def check_route(entry, stage, papers):
+    if papers not in entry["routes"].get(stage, []):
+        raise ValueError("Choose an official paper combination for this stage.")
+
+
+def label(node):
+    if node["number"]:
+        return f"{node['number']} {node['title']}"
+    if node["key"] in ("p3", "p5"):
+        return f"Paper {node['papers'][0]} · {node['title']}"
+    if node["key"].startswith(("p3/", "p5/")):
+        return f"Paper {node['papers'][0]} · {node['title']}"
+    return node["title"]
+
+
+def normalized(value):
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def metadata(db):
+    return {
+        "selections": [
+            {
+                "subject": subject,
+                "year": year,
+                "stage": stage,
+                "edition": edition,
+                "papers": json.loads(papers),
+            }
+            for subject, year, stage, edition, papers in db.execute(
+                "SELECT * FROM syllabus_selections ORDER BY subject,year,stage"
+            )
+        ],
+        "links": [
+            {"subject": subject, "edition": edition, "node": node, "topic": topic}
+            for subject, edition, node, topic in db.execute(
+                "SELECT * FROM syllabus_links ORDER BY subject,edition,node"
+            )
+        ],
+    }
+
+
+def subject_code(db, subject):
+    row = db.execute(
+        "SELECT json_extract(doc,'$.code') FROM subjects WHERE id=?", (subject,)
+    ).fetchone()
+    if row:
+        return row[0]
+    raise ValueError("Choose an existing subject.")
+
+
+def restore_metadata(db, payload):
+    if not isinstance(payload, dict) or set(payload) != {"selections", "links"}:
+        raise ValueError("Invalid syllabus backup metadata.")
+    if not all(isinstance(rows, list) for rows in payload.values()):
+        raise ValueError("Invalid syllabus backup rows.")
+    for row in payload["selections"]:
+        if (
+            not isinstance(row, dict)
+            or set(row) != {"subject", "year", "stage", "edition", "papers"}
+            or not all(
+                isinstance(row[key], str) for key in ("subject", "stage", "edition")
+            )
+            or type(row["year"]) is not int
+            or not isinstance(row["papers"], list)
+            or not all(type(number) is int for number in row["papers"])
+        ):
+            raise ValueError("Invalid syllabus selection in backup.")
+        entry = edition_for(subject_code(db, row["subject"]), row["year"])
+        if entry["edition"] != row["edition"]:
+            raise ValueError("Syllabus selection does not match the verified edition.")
+        check_route(entry, row["stage"], row["papers"])
+        db.execute(
+            "INSERT INTO syllabus_selections VALUES (?,?,?,?,?)",
+            (
+                row["subject"],
+                row["year"],
+                row["stage"],
+                row["edition"],
+                json.dumps(row["papers"]),
+            ),
+        )
+    for row in payload["links"]:
+        if (
+            not isinstance(row, dict)
+            or set(row) != {"subject", "edition", "node", "topic"}
+            or not all(isinstance(value, str) for value in row.values())
+        ):
+            raise ValueError("Invalid syllabus link in backup.")
+        edition = EDITIONS.get(row["edition"])
+        if (
+            not edition
+            or subject_code(db, row["subject"]) != edition[0]
+            or not any(
+                node["key"] == row["node"] and node.get("selectable", True)
+                for node in edition[1]["topics"]
+            )
+        ):
+            raise ValueError("Unknown syllabus topic in backup.")
+        db.execute(
+            "INSERT INTO syllabus_links VALUES (?,?,?,?)",
+            (row["subject"], row["edition"], row["node"], row["topic"]),
+        )
+
+
+def save_selection(db, subject, year, stage, edition, papers):
+    db.execute(
+        """INSERT INTO syllabus_selections VALUES (?,?,?,?,?)
+        ON CONFLICT(subject,year,stage) DO UPDATE SET edition=excluded.edition,papers=excluded.papers""",
+        (subject, year, stage, edition, json.dumps(papers)),
+    )
+
+
+def preview(db, subject, year, stage, papers):
+    entry = edition_for(subject_code(db, subject), year)
+    check_route(entry, stage, papers)
+    edition = entry["edition"]
+    links = dict(
+        db.execute(
+            "SELECT node,topic FROM syllabus_links WHERE subject=? AND edition=?",
+            (subject, edition),
+        )
+    )
+    topics = [
+        json.loads(raw)
+        for (raw,) in db.execute(
+            "SELECT doc FROM topics WHERE parent=? ORDER BY id", (subject,)
+        )
+    ]
+    occupied = set(links.values())
+    nodes = [node for node in entry["topics"] if node.get("selectable", True)]
+    # Match a plain title only when it identifies one node in the whole edition.
+    titles = [normalized(node["title"]) for node in nodes]
+    years = {str(y) for y in entry["years"]} | {edition}
+    for source in entry["sources"]:
+        first, last = source["years"][0], source["years"][-1]
+        years.update(f"{first}{separator}{last}" for separator in ("-", "–"))
+    rows = []
+    for node in nodes:
+        if not set(papers).intersection(node["papers"]):
+            continue
+        name = label(node)
+        title = normalized(node["title"])
+        exact_name = normalized(name)
+        if existing := links.get(node["key"]):
+            row = {"action": "present", "topic": existing}
+        else:
+            matches = [
+                t for t in topics if normalized(t["name"]) in (title, exact_name)
+            ]
+            eligible = [t for t in matches if t["id"] not in occupied]
+            if (
+                len(matches) == len(eligible) == 1
+                and eligible[0]["version"].strip() in years
+                and (
+                    normalized(eligible[0]["name"]) != title or titles.count(title) == 1
+                )
+            ):
+                row = {"action": "link", "topic": eligible[0]["id"]}
+            elif matches:
+                row = {"action": "review", "candidates": eligible}
+            else:
+                row = {"action": "add"}
+        rows.append({"node": node["key"], "label": name, **row})
+    plan = {
+        "subject": subject,
+        "year": year,
+        "stage": stage,
+        "papers": papers,
+        "edition": edition,
+        "rows": rows,
+    }
+    plan["revision"] = hashlib.sha256(
+        json.dumps(plan, sort_keys=True).encode()
+    ).hexdigest()
+    return plan
+
+
+def paper_topics(db, paper):
+    row = db.execute(
+        """SELECT json_extract(p.doc,'$.year'), json_extract(c.doc,'$.name'), s.id,
+                  json_extract(s.doc,'$.code')
+           FROM papers p JOIN components c ON c.id=p.parent
+           JOIN subjects s ON s.id=c.parent WHERE p.id=?""",
+        (paper,),
+    ).fetchone()
+    if not row:
+        return None
+    year, paper_number, subject, code = row
+    links = db.execute(
+        "SELECT edition,node,topic FROM syllabus_links WHERE subject=?", (subject,)
+    ).fetchall()
+    if not links:
+        return None
+    entry = find_edition(code, year)
+    by_key = {(edition, node): topic for edition, node, topic in links}
+    eligible = []
+    if entry:
+        for node in entry["topics"]:
+            topic = by_key.get((entry["edition"], node["key"]))
+            if topic and paper_number in {str(number) for number in node["papers"]}:
+                eligible.append(
+                    {
+                        "id": topic,
+                        "label": label(node),
+                        "parent": node["parent"],
+                        "key": node["key"],
+                    }
+                )
+    return {"managed": sorted({topic for _, _, topic in links}), "eligible": eligible}
