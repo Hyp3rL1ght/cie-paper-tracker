@@ -61,13 +61,58 @@ test("subject, topic, component, and note text filters compose", () => {
   assert.equal(compileErrorLog(d, "math").flatMap(group => group.entries).length, 1);
 });
 
-test("recompilation reflects edited and cleared notes and deleted attempts", () => {
-  const updated = {
+test("mark and note edits recalculate inclusion from the source rows", () => {
+  const entries = attempts => compileErrorLog({ ...d, attempts }, "").flatMap(group => group.entries);
+  assert.equal(entries([attempt("original", [row("Review this", "first", 1)])]).length, 1);
+  const [cleared] = entries([attempt("original", [row("", "first", 1)])]);
+  assert.equal(cleared.marksLost, 1);
+  assert.equal(cleared.note, "");
+  const [fullMarks] = entries([attempt("original", [row("Review this", "first")])]);
+  assert.equal(fullMarks.marksLost, 0);
+  assert.deepEqual(entries([attempt("original", [row("", "first")])]), []);
+  assert.deepEqual(entries([]), []);
+});
+
+test("only valid recorded marks generate a lost-marks entry", () => {
+  const rows = [
+    { earned: 0, maximum: 2 },
+    { earned: 0.5, maximum: 2 },
+    { earned: 2, maximum: 2 },
+    { earned: null, maximum: 2 },
+    { maximum: 2 },
+    { earned: 1, maximum: null },
+    { earned: 1 },
+    { earned: -1, maximum: 2 },
+    { earned: 1, maximum: -2 },
+    { earned: 3, maximum: 2 },
+    { earned: "0", maximum: 2 },
+    { earned: NaN, maximum: 2 },
+    { earned: 0, maximum: Infinity },
+    { earned: 0, maximum: 100001 },
+    { earned: null, maximum: 2, note: "Wait for mark scheme" },
+  ];
+  const entries = compileErrorLog({
     ...d,
-    attempts: [attempt("original", [row("", "second", 1), row("Revised", "archived")])],
+    attempts: [attempt("draft", rows, "physics", "Draft")],
+  }, "").flatMap(group => group.entries);
+  assert.deepEqual(entries.map(entry => [entry.index, entry.marksLost]), [[0, 2], [1, 1.5], [14, null]]);
+});
+
+test("note filters compose with topic, component and text search", () => {
+  const workspace = {
+    ...d,
+    attempts: [...d.attempts,
+      attempt("without", [row(undefined, "first", 0), row(" \n ", null, 1)]),
+    ],
   };
-  const groups = compileErrorLog(updated, "");
-  assert.deepEqual(groups.flatMap(group => group.entries.map(entry => entry.note)), ["Revised"]);
+  const groups = compileErrorLog(workspace, "phy");
+  const matches = (topic, component, search, notes) =>
+    filterErrorLog(groups, topic, component, search, notes).flatMap(group => group.entries);
+  assert.equal(matches("first-group", "12", "", "all").length, 3);
+  assert.equal(matches("first-group", "12", "SI units", "with").length, 2);
+  assert.deepEqual(matches("", "12", "", "without").map(entry => entry.marksLost), [2, 1]);
+  assert.deepEqual(matches("", "12", "No notes added", "without"), []);
+  assert.deepEqual(matches("", "22", "", "without"), []);
 });
 
 test("same-titled syllabus topics remain distinguishable and filter separately", () => {

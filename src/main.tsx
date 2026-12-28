@@ -59,7 +59,7 @@ const descriptions: Record<string, string> = {
   "Mark paper": "Record marks and reflect on your practice.",
   Topics: "Review tagged questions and find your revision priorities.",
   Analytics: "Explore your results across papers and retakes.",
-  "Error Log": "Review your question notes by syllabus topic.",
+  "Error Log": "Review marks lost and question notes by syllabus topic.",
   Settings: "Manage your syllabus, grading and local workspace.",
 };
 function linkedAttempt() {

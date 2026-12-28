@@ -5,6 +5,7 @@ type Entry = {
   row: Row;
   index: number;
   note: string;
+  marksLost: number | null;
   paperCode: string;
   component: string;
   session: string;
@@ -20,6 +21,16 @@ type Group = {
   entries: Entry[];
 };
 
+export type NotesFilter = "all" | "with" | "without";
+
+function marksLost({ earned, maximum }: Row) {
+  return typeof earned === "number" && Number.isFinite(earned) &&
+    typeof maximum === "number" && Number.isFinite(maximum) &&
+    earned >= 0 && maximum > 0 && maximum <= 100000 && earned <= maximum
+    ? maximum - earned
+    : null;
+}
+
 export function compileErrorLog(d: DB, subject: string) {
   const papers = new Map(d.papers.map(paper => [paper.id, paper]));
   const topics = new Map(d.topics.map(topic => [topic.id, topic]));
@@ -30,8 +41,9 @@ export function compileErrorLog(d: DB, subject: string) {
     const { s, code } = info(d, paper);
     if (subject && s.id !== subject) continue;
     attempt.rows.forEach((row, index) => {
-      const note = row.note;
-      if (!note?.trim()) return;
+      const note = row.note?.trim() ? row.note : "";
+      const lost = marksLost(row);
+      if (!note && (lost === null || lost === 0)) return;
       const topic = row.topic ? topics.get(row.topic) : undefined;
       const view = topic && topicView(d, topic.id, paper.year);
       const key = view?.group ?? topic?.id ?? "untagged";
@@ -47,7 +59,7 @@ export function compileErrorLog(d: DB, subject: string) {
         groups.set(key, group);
       }
       group.entries.push({
-        attempt, row, index, note, paperCode: code, component: paper.component,
+        attempt, row, index, note, marksLost: lost, paperCode: code, component: paper.component,
         session: `${paper.session} ${paper.year}`,
         subject: s.name, topic: syllabusTopicLabel(view, true) ?? topic?.name ?? null,
       });
@@ -59,14 +71,18 @@ export function compileErrorLog(d: DB, subject: string) {
     a.label.localeCompare(b.label, undefined, { numeric: true }));
 }
 
-export function filterErrorLog(groups: Group[], topic: string, component: string, search: string) {
+export function filterErrorLog(
+  groups: Group[], topic: string, component: string, search: string, notes: NotesFilter = "all",
+) {
   const term = search.trim().toLowerCase();
   return groups
     .filter(group => !topic || group.key === topic)
     .map(group => ({
       ...group,
       entries: group.entries.filter(entry =>
-        (!component || entry.component === component) && entry.note.toLowerCase().includes(term)),
+        (!component || entry.component === component) &&
+        (notes === "all" || Boolean(entry.note) === (notes === "with")) &&
+        entry.note.toLowerCase().includes(term)),
     }))
     .filter(group => group.entries.length);
 }

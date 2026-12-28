@@ -632,6 +632,9 @@ input[type="checkbox"] {
   white-space: pre-wrap;
   margin: 0 0 4px;
 }
+.entryMarks {
+  margin: 0 0 4px;
+}
 .noteGroup a {
   text-decoration: underline;
 }
