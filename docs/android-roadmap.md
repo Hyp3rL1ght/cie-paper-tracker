@@ -65,6 +65,17 @@ Use an independently approved private test route with no changes to existing Ser
 
 Follow the [approved five-stage plan and 6.2 Sol handoff](phase-8-plan.md). Implement Android-initiated manual exchange, replayable push, paginated pull, atomic groups and laptop conflict review. Use the [Phase 8 acceptance gates](phase-8-plan.md#implementation-stages) for the applicable [protocol scenarios](sync-protocol.md#mandatory-protocol-tests). Require convergence after review, no duplicate attempts and no lost conflicting versions.
 
+### Provisional post-Phase-8 priorities · 28 December 2026
+
+These priorities amend the proposed order after Phase 8 review. The later proposals below are retained for reference. Phase 8 scope is unchanged.
+
+1. **Docker-free desktop operation.** Provide native execution, simpler dependency setup and a GitHub clone-and-run workflow. Retain Docker as an option.
+2. **Automatic topic population.** Use a versioned syllabus catalogue to populate subjects with topics in official syllabus order.
+3. **Error log.** Label the detailed question-marking field **Notes**. Compile topic and subject error logs in syllabus order and support PDF export. Leave room for future handwriting support.
+4. **Beta distribution.** Simplify desktop distribution and test with classmates.
+
+Automatic synchronisation and handwritten notes are deferred.
+
 ### 9. Individual offline files
 
 Support individual downloads, verification, private storage, safe opening, upload of phone additions, retry, storage reporting and local removal. Test question papers, mark schemes and completed work offline. Verify interrupted, corrupt, duplicate and low-space transfers preserve originals and shared files. Metadata sync alone downloads zero PDFs.

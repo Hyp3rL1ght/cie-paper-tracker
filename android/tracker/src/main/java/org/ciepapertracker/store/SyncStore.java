@@ -198,43 +198,64 @@ final class SyncStore {
         }
     }
 
-    /** Apply a whole clean group or leave the preceding cursor and working copy intact. */
     void pullClean(JsonObject group, long through) throws IOException {
         transact(s -> {
-            fields(group, "source transaction after next entries");
-            String origin = string(group, "source"), transaction = uuid(string(group, "transaction"));
-            if (!origin.equals("laptop"))
-                uuid(origin);
-            long cursor = Long.parseLong(s.one("SELECT applied_cursor FROM sync_state"));
-            long after = SyncContract.counter(group.get("after"));
-            long next = SyncContract.counter(group.get("next"));
-            JsonArray entries = group.getAsJsonArray("entries");
-            check(after == cursor && next > after && next <= through && through <= SyncContract.SAFE
-                && !entries.isEmpty() && entries.size() <= MAX_OPERATIONS, "Invalid remote group boundary");
-            if (origin.equals(source)) {
-                long expected = Long.parseLong(s.one("SELECT count(*) FROM sync_delivery"
-                    + " WHERE state='acknowledged' AND json_extract(receipt,'$.transaction')=?"
-                    + " AND json_extract(receipt,'$.seq') IS NOT NULL", transaction));
-                check(expected == entries.size(), "Incomplete remote echo group");
-            }
-            Set<String> operations = new HashSet<>();
-            long sequence = after;
-            for (JsonElement item : entries) {
-                JsonObject entry = item.getAsJsonObject();
-                long current = SyncContract.counter(entry.get("sequence"));
-                check(current > sequence && current <= next
-                    && operations.add(uuid(string(entry, "operation"))), "Invalid remote sequence");
-                pullEntry(s, entry, origin, transaction, current);
-                sequence = current;
-            }
-            check(sequence == next, "Incomplete remote group");
-            s.sql("UPDATE sync_state SET applied_cursor=?", Long.toString(next));
-            changed(s);
+            applyGroup(s, group, through, true);
             return null;
         });
     }
 
-    private void pullEntry(Store s, JsonObject entry, String origin, String transaction, long sequence)
+    /** Attempt the visible projection first. Only valid remote history can become evidence. */
+    boolean pull(JsonObject group, long through) throws IOException {
+        return transact(s -> {
+            s.sql("SAVEPOINT project");
+            try {
+                applyGroup(s, group, through, true);
+                s.sql("RELEASE project");
+                return true;
+            } catch (NeedsReview conflict) {
+                s.sql("ROLLBACK TO project");
+                s.sql("RELEASE project");
+                SyncConflicts.preserve(s, scope, source, group);
+                applyGroup(s, group, through, false);
+                return false;
+            }
+        });
+    }
+
+    private void applyGroup(Store s, JsonObject group, long through, boolean visible) throws IOException {
+        fields(group, "source transaction after next entries");
+        String origin = string(group, "source"), transaction = uuid(string(group, "transaction"));
+        if (!origin.equals("laptop"))
+            uuid(origin);
+        long cursor = Long.parseLong(s.one("SELECT applied_cursor FROM sync_state"));
+        long after = SyncContract.counter(group.get("after"));
+        long next = SyncContract.counter(group.get("next"));
+        JsonArray entries = group.getAsJsonArray("entries");
+        check(after == cursor && next > after && next <= through && through <= SyncContract.SAFE
+            && !entries.isEmpty() && entries.size() <= MAX_OPERATIONS, "Invalid remote group boundary");
+        if (origin.equals(source)) {
+            long expected = Long.parseLong(s.one("SELECT count(*) FROM sync_delivery"
+                + " WHERE state='acknowledged' AND json_extract(receipt,'$.transaction')=?"
+                + " AND json_extract(receipt,'$.seq') IS NOT NULL", transaction));
+            check(expected == entries.size(), "Incomplete remote echo group");
+        }
+        Set<String> operations = new HashSet<>();
+        long sequence = after;
+        for (JsonElement item : entries) {
+            JsonObject entry = item.getAsJsonObject();
+            long current = SyncContract.counter(entry.get("sequence"));
+            check(current > sequence && current <= next
+                && operations.add(uuid(string(entry, "operation"))), "Invalid remote sequence");
+            pullEntry(s, entry, origin, transaction, current, visible);
+            sequence = current;
+        }
+        check(sequence == next, "Incomplete remote group");
+        s.sql("UPDATE sync_state SET applied_cursor=?", Long.toString(next));
+        changed(s);
+    }
+
+    private void pullEntry(Store s, JsonObject entry, String origin, String transaction, long sequence, boolean visible)
             throws IOException {
         fields(entry, "sequence operation table id revision action document");
         String t = string(entry, "table"), id = uuid(string(entry, "id")), op = string(entry, "operation");
@@ -258,6 +279,8 @@ final class SyncStore {
         check(value.isJsonNull() == action.equals("delete"), "Remote document and action disagree");
         JsonObject document = value.isJsonNull() ? null : value.getAsJsonObject();
         checkRemoteLinks(s, t, id, document);
+        check(document == null || SyncConflicts.collision(s, t, id, document, true) == null,
+            "Duplicate key in remote history");
         JsonObject meta = s.meta(t, id);
         long base = meta == null ? 0 : SyncContract.counter(meta.get("baseRevision"));
         if (origin.equals(source)) {
@@ -270,14 +293,21 @@ final class SyncStore {
         }
         if (base == revision)
             check(meta.get("base").equals(value), "Remote history contradicts acknowledged base");
-        if (base < revision) {
+        if (!visible && meta == null)
+            s.record(t, id, 1, true, null);
+        if (visible && base < revision) {
             if (s.one("SELECT 1 FROM sync_outbox o JOIN sync_delivery d USING(operation)"
                     + " WHERE json_extract(o.doc,'$.table')=? AND json_extract(o.doc,'$.id')=?"
                     + " AND d.state NOT IN ('acknowledged','resolved') LIMIT 1", t, id) != null)
                 throw new NeedsReview();
-            // Domain checks, generated foreign keys and uniqueness constraints all run
-            // before the boundary commits. A conflict handler can retry from this boundary.
-            s.links(t, id, s.doc(t, id), document, new HashSet<>());
+            if (SyncConflicts.locked(s, t, id)
+                || document != null && SyncConflicts.collision(s, t, id, document, false) != null)
+                throw new NeedsReview();
+            try {
+                s.links(t, id, s.doc(t, id), document, new HashSet<>());
+            } catch (IllegalArgumentException incompatibleWorkingLinks) {
+                throw new NeedsReview();
+            }
             if (document == null)
                 s.sql("DELETE FROM " + t + " WHERE id=?", id);
             else

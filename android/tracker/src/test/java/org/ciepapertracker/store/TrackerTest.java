@@ -850,6 +850,88 @@ public class TrackerTest {
         assertRecoveryContents(exported);
     }
 
+    @Test
+    public void conflictSurvivesRecoveryAndKeepsUnrelatedWorkEditable() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject subject = first("subjects"), phone = subject.deepCopy(), laptop = subject.deepCopy();
+        phone.addProperty("name", "Phone edit");
+        laptop.addProperty("name", "Laptop edit");
+        db.execute(write("subjects", phone, subject), null);
+        String source = Bootstrap.state(db).device();
+        JsonObject incoming = remoteGroup(rows.size(), laptop);
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            JsonObject incomplete = incoming.deepCopy();
+            incomplete.addProperty("next", rows.size() + 5);
+            assertThrows(IllegalArgumentException.class, () -> store.pull(incomplete, rows.size() + 5));
+            assertNull(db.s.one("SELECT doc FROM sync_conflicts"));
+            assertEquals(rows.size(), Bootstrap.state(db).cursor());
+            assertFalse(store.pull(incoming, rows.size() + 4));
+        }
+        reopen();
+        assertEquals(rows.size() + 4, Bootstrap.state(db).cursor());
+        assertEquals(phone, first("subjects"));
+        JsonObject conflict = parse(db.s.one("SELECT doc FROM sync_conflicts"));
+        assertEquals(incoming, conflict.getAsJsonObject("evidence").get("incoming"));
+        assertEquals("conflicted", db.s.one("SELECT state FROM sync_delivery"));
+        assertThrows(IllegalArgumentException.class, () -> db.execute(write("subjects", laptop, phone), null));
+        JsonObject independent = new JsonObject();
+        independent.addProperty("id", uid());
+        independent.addProperty("name", "Independent");
+        independent.addProperty("code", "9999");
+        db.execute(write("subjects", independent, null), null);
+        JsonObject backup = dump();
+        apply(preview("recovery", JSON.toJson(backup)));
+        assertRecoveryContents(backup);
+        assertThrows(IllegalArgumentException.class, () -> db.execute(write("subjects", laptop, phone), null));
+    }
+
+    @Test
+    public void remoteCascadePreservesPendingChildAndParent() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject paper = first("papers"), draft = first("attempts").deepCopy();
+        draft.addProperty("id", uid());
+        db.execute(write("attempts", draft, null), null);
+
+        JsonObject incoming = remoteGroup(rows.size(), paper);
+        JsonArray entries = new JsonArray();
+        long seq = rows.size();
+        for (String kind : new String[] {"attachments", "attempts", "thresholds", "papers"}) {
+            for (JsonElement item : rows) {
+                JsonObject row = item.getAsJsonObject();
+                if (!kind.equals(string(row, "table"))) continue;
+                JsonObject entry = new JsonObject();
+                entry.addProperty("operation", uid());
+                entry.add("table", row.get("table"));
+                entry.add("id", row.get("id"));
+                entry.addProperty("action", "delete");
+                entry.addProperty("revision", 4);
+                entry.addProperty("sequence", ++seq);
+                entry.add("document", JsonNull.INSTANCE);
+                entries.add(entry);
+            }
+        }
+        incoming.add("entries", entries);
+        incoming.addProperty("next", seq);
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            assertFalse(new SyncStore(db, run, scope, Bootstrap.state(db).device()).pull(incoming, seq));
+        }
+        assertEquals(draft, db.s.doc("attempts", string(draft, "id")));
+        assertEquals(paper, first("papers"));
+        assertTrue(SyncConflicts.locked(db.s, "papers", string(paper, "id")));
+        assertTrue(SyncConflicts.locked(db.s, "attempts", string(draft, "id")));
+        JsonObject another = draft.deepCopy();
+        another.addProperty("id", uid());
+        assertThrows(IllegalArgumentException.class, () -> db.execute(write("attempts", another, null), null));
+        JsonObject backup = dump();
+        apply(preview("recovery", JSON.toJson(backup)));
+        assertRecoveryContents(backup);
+    }
+
     private static JsonObject remoteGroup(long after, JsonObject updated) {
         JsonObject group = new JsonObject();
         group.addProperty("source", "laptop");

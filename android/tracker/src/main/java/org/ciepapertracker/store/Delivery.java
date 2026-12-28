@@ -213,7 +213,8 @@ final class Delivery {
                     observedBase = anchor.get("revision").getAsLong() == base && anchor.get("document").equals(baseDoc);
                 }
             }
-            check(observedBase, "Unproven acknowledged base");
+            check(observedBase || SyncConflicts.provesBase(s, t, id, base, baseDoc),
+                "Unproven acknowledged base");
             String pending = s.one("SELECT o.doc FROM sync_outbox o JOIN sync_delivery d USING(operation)"
                 + " WHERE json_extract(o.doc,'$.table')=? AND json_extract(o.doc,'$.id')=?"
                 + " AND d.state NOT IN ('acknowledged','resolved') ORDER BY o.rowid DESC LIMIT 1", t, id);
@@ -235,6 +236,7 @@ final class Delivery {
             JsonArray covered = c.getAsJsonArray("operations");
             check(!covered.isEmpty() && c.has("evidence") && c.get("evidence").isJsonObject(),
                 "Missing conflict evidence");
+            SyncConflicts.verifyEvidence(s, c);
             for (JsonElement op : covered) {
                 coveredOperations.add(op.getAsString());
                 check(s.one("SELECT 1 FROM sync_delivery WHERE operation=? AND state IN ('conflicted','resolved')",

@@ -81,11 +81,7 @@ final class Store implements AutoCloseable {
                              : ",parent TEXT GENERATED ALWAYS AS (json_extract(doc,'$." + key(t)
                             + "')) STORED NOT NULL REFERENCES " + p + "(id)")
                 + ")");
-            String keys = switch (t) {
-                case "topics" -> "subject version name";
-                case "thresholds" -> "paper";
-                default -> identity(t);
-            };
+            String keys = uniqueFields(t);
             if (!keys.isEmpty()) {
                 StringBuilder index = new StringBuilder();
                 for (String k : keys.split(" ")) {
@@ -184,7 +180,16 @@ final class Store implements AutoCloseable {
         r.add("base", prior == null ? JsonNull.INSTANCE : prior.get("base"));
         sql("INSERT OR REPLACE INTO sync_records VALUES(?,?,?)", t, id, JSON.toJson(r));
     }
+    static String uniqueFields(String table) {
+        return switch (table) {
+            case "topics" -> "subject version name";
+            case "thresholds" -> "paper";
+            default -> identity(table);
+        };
+    }
+
     void dependency(Set<String> deps, String t, String id) {
+        SyncConflicts.requireEditable(this, t, id);
         JsonObject r = meta(t, id);
         check(r != null && !r.get("deleted").getAsBoolean(), "Missing " + t + " parent");
         if (!missing(r, "last"))
@@ -227,6 +232,7 @@ final class Store implements AutoCloseable {
     }
     // Caller owns the transaction. The ordered pending log also serves as local history.
     boolean change(String t, String id, JsonObject next, String group, String op) {
+        SyncConflicts.requireEditable(this, t, id);
         JsonObject old = doc(t, uuid(id)), prior = meta(t, id);
         if (next != null) {
             validate(t, next);
