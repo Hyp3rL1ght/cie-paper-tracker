@@ -70,7 +70,7 @@ export type SyllabusPlan = {
 };
 export type SyllabusTopics = {
   managed: string[];
-  eligible: { id: string; label: string; parent: string | null; key: string }[];
+  eligible: { id: string; label: string; parent: string | null; parentLabel: string | null; key: string }[];
 };
 export interface SyllabusService {
   options(): Promise<{

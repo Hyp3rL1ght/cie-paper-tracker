@@ -377,19 +377,25 @@ function MarkForm({
                   </div>
                   <div className="two">
                     <Field label="Primary topic">
-                      <Select
-                        label="Primary topic"
-                        all="Untagged"
+                      <select
+                        aria-label="Primary topic"
                         value={v.topic || ""}
-                        onChange={(t) => row(i, { topic: t || null })}
-                        items={markingTopicOptions(
+                        onChange={(e) => row(i, { topic: e.target.value || null })}
+                      >
+                        <option value="">Untagged</option>
+                        {markingTopicOptions(
                           d,
-                          syllabus && !loadedTopics ? subjectTopics.filter(t => t.id === v.topic) : subjectTopics,
+                          subjectTopics,
                           loadedTopics?.topics ?? null,
                           v.topic,
                           p?.year,
-                        )}
-                      />
+                        ).map(({ id, label, items }) => label ? (
+                          <optgroup key={id} label={label}>
+                            {items.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+                          </optgroup>
+                        ) : items.map(([key, text]) => <option key={key} value={key}>{text}</option>))}
+                      </select>
+                      {syllabus && !loadedTopics && <small>Loading syllabus topics…</small>}
                       {loadedTopics?.error && <small role="alert">Syllabus filter unavailable. {loadedTopics.error}</small>}
                     </Field>
                     <Field label="Mistake category">

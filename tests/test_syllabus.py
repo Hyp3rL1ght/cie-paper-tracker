@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -129,7 +130,7 @@ class SyllabusTest(unittest.TestCase):
                         self.assertEqual(
                             [row["label"] for row in plan["rows"]],
                             [
-                                f"{n['number']} {n['title']}"
+                                n["title"]
                                 for n in entry["topics"]
                                 if n["key"] in expected
                             ],
@@ -140,25 +141,48 @@ class SyllabusTest(unittest.TestCase):
                         )
                         self.assertEqual(self.apply(code, choice)["added"], 0)
                         imported.update(expected)
-            for paper_number, count in counts.items():
-                component = self.create(
-                    "components",
-                    subject=subject,
-                    stage="AS",
-                    name=str(paper_number),
-                    variant="2",
-                )
+            component = self.create(
+                "components", subject=subject, stage="AS", name="1", variant="2"
+            )
+            nodes = {node["key"]: node for node in entry["topics"]}
+            titles = Counter(
+                node["title"] for node in syllabus.population_topics(entry)
+            )
+            views = main.state_with_versions()["_syllabusTopicViews"]
+            for year in (2028, 2023):
                 paper = self.create(
-                    "papers", component=component["id"], year=2028, session="May/Jun"
+                    "papers", component=component["id"], year=year, session="May/Jun"
                 )
                 options = main.syllabus_for_paper(UUID(paper["id"]))["topics"][
                     "eligible"
                 ]
                 self.assertEqual(
                     [item["key"] for item in options],
-                    [f"{paper_number}.{i}" for i in range(1, count + 1)],
+                    [
+                        f"{paper_number}.{i}"
+                        for paper_number, count in counts.items()
+                        for i in range(1, count + 1)
+                    ],
                 )
-                self.assertEqual(len({item["id"] for item in options}), count)
+                self.assertEqual(
+                    len({item["id"] for item in options}), sum(counts.values())
+                )
+                for item in options:
+                    node = nodes[item["key"]]
+                    self.assertEqual(item["label"], node["title"])
+                    self.assertEqual(item["parent"], node["parent"])
+                    self.assertEqual(
+                        item["parentLabel"], nodes[node["parent"]]["title"]
+                    )
+                    view = views[item["id"]][0]
+                    self.assertEqual(view["label"], node["title"])
+                    self.assertEqual(view["historicalLabel"], node["title"])
+                    self.assertEqual(
+                        view["context"],
+                        nodes[node["parent"]]["title"]
+                        if titles[node["title"]] > 1
+                        else None,
+                    )
             self.assertEqual(
                 len([t for t in main.state()["topics"] if t["subject"] == subject]),
                 sum(counts.values()),
@@ -240,7 +264,7 @@ class SyllabusTest(unittest.TestCase):
         )
         self.assertEqual(
             [item["label"] for item in result["eligible"][:2]],
-            ["1.1 Quadratics", "1.2 Functions"],
+            ["Quadratics", "Functions"],
         )
         self.assertIn(legacy["id"], result["managed"])
         self.assertNotIn(legacy["id"], [item["id"] for item in result["eligible"]])
@@ -262,55 +286,30 @@ class SyllabusTest(unittest.TestCase):
             )
             self.assertEqual(recovery.stage(payload)[0]["attempts"], [attempt])
 
-    def test_computing_paper_four_and_practical_component_filtering(self):
-        for code, number, ineligible, eligible in [
-            (
-                "9618",
-                "4",
-                {"18", "20.1", "20.1/low-level", "20.1/declarative"},
-                {"19", "20"},
-            ),
-            (
-                "9702",
-                "3",
-                {"1", "12", "p5/planning", "p3"},
-                {"p3/measure", "p3/data", "p3/evaluation"},
-            ),
-            (
-                "9701",
-                "3",
-                {"1", "23", "p5/planning", "p3"},
-                {"p3/measure", "p3/data", "p3/evaluation"},
-            ),
-            (
-                "9702",
-                "5",
-                {"1", "12", "p3/measure", "p5"},
-                {"p5/planning", "p5/evaluation"},
-            ),
-            (
-                "9701",
-                "5",
-                {"1", "23", "p3/measure", "p5"},
-                {"p5/planning", "p5/evaluation"},
-            ),
-        ]:
+    def test_picker_offers_populated_topics_in_subject_edition_order(self):
+        for code in ("9618", "9702", "9701"):
             for stage in ("AS", "A2"):
                 self.apply(code, self.selection(code, stage=stage))
             component = self.create(
                 "components",
                 subject=self.subjects[code],
                 stage="A2",
-                name=number,
+                name="4",
                 variant="1",
             )
             paper = self.create(
                 "papers", component=component["id"], year=2028, session="May/Jun"
             )
             topics = main.syllabus_for_paper(UUID(paper["id"]))["topics"]
-            actual = {item["key"] for item in topics["eligible"]}
-            self.assertTrue(actual.isdisjoint(ineligible))
-            self.assertTrue(actual.issuperset(eligible))
+            self.assertEqual(
+                [item["key"] for item in topics["eligible"]],
+                [
+                    node["key"]
+                    for node in syllabus.population_topics(
+                        syllabus.edition_for(code, 2028)
+                    )
+                ],
+            )
 
     def test_old_practical_heading_and_existing_skill_remain_linked(self):
         subject = self.subjects["9702"]
@@ -354,14 +353,17 @@ class SyllabusTest(unittest.TestCase):
         self.assertEqual(self.apply("9702", selection)["added"], 0)
         options = main.syllabus_for_paper(UUID(paper["id"]))["topics"]
         self.assertEqual(
-            [row["label"] for row in options["eligible"]],
+            [row["label"] for row in options["eligible"] if row["parent"] == "p3"],
             [
                 "Manipulation, measurement and observation",
                 "Presentation of data and observations",
                 "Analysis, conclusions and evaluation",
             ],
         )
-        self.assertEqual(options["eligible"][1]["id"], skill["id"])
+        self.assertEqual(
+            next(row["id"] for row in options["eligible"] if row["key"] == "p3/data"),
+            skill["id"],
+        )
         self.assertIn(old["id"], options["managed"])
         state = main.state_with_versions()
         self.assertTrue(state["_syllabusTopicViews"][old["id"]][0]["historicalGroup"])
@@ -372,6 +374,13 @@ class SyllabusTest(unittest.TestCase):
                 recovery.stage(transfer.backup(db))[0]["attempts"], [attempt]
             )
         self.assertNotIn("9700", main.syllabus_options()["subjects"])
+
+    def test_non_mathematics_historical_subtopics_keep_numbered_labels(self):
+        entry = syllabus.edition_for("9702", 2028)
+        nodes = {node["key"]: node for node in entry["topics"]}
+        self.assertEqual(
+            syllabus.display_label("9702", nodes["1.2"], nodes), "1.2 SI units"
+        )
 
     def test_v4_migration_and_backup_round_trip(self):
         with patch.object(store, "ROOT", self.root / "old"):

@@ -128,10 +128,10 @@ test("historical subtopic marks roll up to the main heading and the saved tag st
   assert.deepEqual(rows.map(row => row.topic), ["legacy", "main", "custom"]);
   assert.equal(topicLabel(workspace, legacy, true, 2028), view.label + " · 9702");
   const eligibility = { managed: ["main", "legacy"], eligible: [{ id: "main", label: view.label }] };
-  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, eligibility, null), [
+  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, eligibility, null).flatMap(group => group.items), [
     ["main", view.label], ["custom", custom.name],
   ]);
-  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, eligibility, "legacy"), [
+  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, eligibility, "legacy").flatMap(group => group.items), [
     ["main", view.label], ["legacy", "1.2 SI units"], ["custom", custom.name],
   ]);
 });
@@ -140,7 +140,7 @@ test("historical maths component marks stay separate from specific topics", () =
   const component = { id: "heading", name: "1. Pure Mathematics 1 (for Paper 1)" };
   const specific = { id: "specific", name: "1.1 Quadratics" };
   const heading = { group: "paper-one", label: "Pure Mathematics 1 (for Paper 1)", historicalLabel: "Pure Mathematics 1 (for Paper 1)", legacy: true, historicalGroup: true, order: 0, years: [2028] };
-  const topic = { group: "quadratics", label: "1.1 Quadratics", legacy: false, order: 1, years: [2028] };
+  const topic = { group: "quadratics", label: "Quadratics", historicalLabel: "Quadratics", legacy: false, order: 1, years: [2028] };
   const workspace = {
     ...d,
     topics: [component, specific],
@@ -153,10 +153,12 @@ test("historical maths component marks stay separate from specific topics", () =
   ];
   assert.deepEqual(priorities([{ ...a, mode: "Detailed", rows }], workspace).map(record => [
     record.label, record.max, record.historical,
-  ]), [["Pure Mathematics 1 (for Paper 1)", 3, true], ["1.1 Quadratics", 3, false]]);
-  const options = { managed: ["heading", "specific"], eligible: [{ id: "specific", label: "1.1 Quadratics" }] };
-  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, options, null), [["specific", "1.1 Quadratics"]]);
+  ]), [["Pure Mathematics 1 (for Paper 1)", 3, true], ["Quadratics", 3, false]]);
+  const options = { managed: ["heading", "specific"], eligible: [
+    { id: "specific", label: "Quadratics", parent: "1", parentLabel: heading.label },
+  ] };
   assert.deepEqual(markingTopicOptions(workspace, workspace.topics, options, "heading"), [
-    ["specific", "1.1 Quadratics"], ["heading", "Pure Mathematics 1 (for Paper 1)"],
+    { id: "1", label: heading.label, items: [["specific", "Quadratics"]] },
+    { id: "other", label: null, items: [["heading", heading.label]] },
   ]);
 });

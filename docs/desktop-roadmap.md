@@ -75,4 +75,6 @@ The milestone uses the existing `attempts.rows[].note` string and the existing r
 
 Firefox on Linux verified marking, draft restart, attempt links, source deletion and backup/restore at 1440 and 390 pixels using disposable data. The native incremental updater rebuilt the frontend and retained the notes at schema 5.
 
+The marking picker now offers all populated topics for the subject's edition, including on older papers. Mathematics and Further Mathematics show unnumbered subtopic titles and use paper headings to distinguish repeated titles. Linux Firefox verified both subjects with disposable data, including topic changes reflected in Topics, Analytics and Error Log.
+
 - [ ] PDF export, handwritten or image notes, rich text and automatic mistake analysis.

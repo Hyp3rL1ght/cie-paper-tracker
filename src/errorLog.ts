@@ -1,4 +1,4 @@
-import { info, topicView, type Attempt, type DB, type Row } from "./data.ts";
+import { info, syllabusTopicLabel, topicView, type Attempt, type DB, type Row } from "./data.ts";
 
 type Entry = {
   attempt: Attempt;
@@ -39,7 +39,7 @@ export function compileErrorLog(d: DB, subject: string) {
       if (!group) {
         group = {
           key,
-          label: view?.label ?? topic?.name ?? "Untagged",
+          label: syllabusTopicLabel(view) ?? topic?.name ?? "Untagged",
           order: view?.order ?? Infinity,
           subject: topic ? s.name : "",
           entries: [],
@@ -49,7 +49,7 @@ export function compileErrorLog(d: DB, subject: string) {
       group.entries.push({
         attempt, row, index, note, paperCode: code, component: paper.component,
         session: `${paper.session} ${paper.year}`,
-        subject: s.name, topic: view?.historicalLabel ?? topic?.name ?? null,
+        subject: s.name, topic: syllabusTopicLabel(view, true) ?? topic?.name ?? null,
       });
     });
   }

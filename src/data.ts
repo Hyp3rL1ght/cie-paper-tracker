@@ -73,6 +73,7 @@ type SyllabusTopicView = {
   group: string;
   label: string;
   historicalLabel: string;
+  context?: string | null;
   legacy: boolean;
   historicalGroup?: boolean;
   order: number;
@@ -194,9 +195,14 @@ export function historicalTopic(d: DB, topic: string) {
   return !!views?.length && views.every(view => view.legacy);
 }
 
+export function syllabusTopicLabel(view: SyllabusTopicView | undefined, historical = false) {
+  if (!view) return undefined;
+  const label = historical ? view.historicalLabel : view.label;
+  return view.context ? `${label} · ${view.context}` : label;
+}
+
 export function topicLabel(d: DB, topic: Topic, mixedSubjects: boolean, year?: number, historical = false) {
-  const view = topicView(d, topic.id, year);
-  const name = (historical ? view?.historicalLabel : view?.label) ?? topic.name;
+  const name = syllabusTopicLabel(topicView(d, topic.id, year), historical) ?? topic.name;
   const subject = mixedSubjects && d.subjects.find(item => item.id === topic.subject);
   return subject ? `${name} · ${subject.code}` : name;
 }
@@ -210,17 +216,28 @@ export function compareTopics(d: DB, left: Topic, right: Topic) {
 }
 
 export function markingTopicOptions(
-  d: DB, topics: Topic[], syllabus: { managed: string[]; eligible: { id: string; label: string }[] } | null,
+  d: DB, topics: Topic[], syllabus: {
+    managed: string[];
+    eligible: { id: string; label: string; parent?: string | null; parentLabel?: string | null }[];
+  } | null,
   selected: string | null, year?: number,
-): [string, string][] {
-  const eligible = syllabus?.eligible ?? [];
+): { id: string; label: string | null; items: [string, string][] }[] {
   const ids = new Set(topics.map(topic => topic.id));
-  const ordered: [string, string][] = eligible.filter(topic => ids.has(topic.id)).map(topic => [topic.id, topic.label]);
-  const offered = new Set(ordered.map(([id]) => id));
+  const groups = new Map<string, { id: string; label: string | null; items: [string, string][] }>();
+  const offered = new Set<string>();
+  for (const topic of syllabus?.eligible ?? []) {
+    if (!ids.has(topic.id)) continue;
+    const id = topic.parent ?? topic.id;
+    const group = groups.get(id) ?? { id, label: topic.parentLabel ?? null, items: [] };
+    group.items.push([topic.id, topic.label]);
+    groups.set(id, group);
+    offered.add(topic.id);
+  }
   const managed = new Set(syllabus?.managed ?? []);
-  return ordered.concat(topics.filter(topic => !offered.has(topic.id) && (
+  const other = topics.filter(topic => !offered.has(topic.id) && (
     topic.id === selected || (!managed.has(topic.id) && !d._syllabusTopicViews?.[topic.id])
-  )).map(topic => [topic.id, topicLabel(d, topic, false, year, true)]));
+  )).map<[string, string]>(topic => [topic.id, topicLabel(d, topic, false, year, true)]);
+  return [...groups.values(), { id: "other", label: null, items: other }];
 }
 
 export function priorities(attempts: Attempt[], d: DB) {
@@ -233,7 +250,7 @@ export function priorities(attempts: Attempt[], d: DB) {
     const view = topicView(d, topic.id, papers.get(a.paper));
     const key = view?.group ?? topic.id;
     const group = groups.get(key) ?? {
-      topic, label: view?.label ?? topic.name, order: view?.order ?? Infinity,
+      topic, label: syllabusTopicLabel(view) ?? topic.name, order: view?.order ?? Infinity,
       historical: view?.historicalGroup ?? false,
       count: 0, max: 0, lost: 0,
     };

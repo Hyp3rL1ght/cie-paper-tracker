@@ -3,6 +3,7 @@
 import hashlib
 import json
 import unicodedata
+from collections import Counter
 from pathlib import Path
 
 CATALOGUE = json.loads(
@@ -62,9 +63,14 @@ def record_name(node):
     return node["title"]
 
 
-def display_label(node, nodes):
+def display_label(code, node, nodes):
     parent = nodes.get(node["parent"])
-    if node["number"] and parent and parent.get("selectable", True):
+    if (
+        code not in ("9709", "9231")
+        and node["number"]
+        and parent
+        and parent.get("selectable", True)
+    ):
         return f"{node['number']} {node['title']}"
     return node["title"]
 
@@ -91,7 +97,7 @@ def population_topics(entry):
 def topic_views(db):
     """Project archived subtopic links onto their main headings without moving tags."""
     views = {}
-    for edition, (_, entry) in EDITIONS.items():
+    for edition, (code, entry) in EDITIONS.items():
         links = db.execute(
             "SELECT subject,node,topic FROM syllabus_links WHERE edition=? ORDER BY subject,node",
             (edition,),
@@ -101,6 +107,7 @@ def topic_views(db):
         nodes = {node["key"]: node for node in entry["topics"]}
         order = {node["key"]: index for index, node in enumerate(entry["topics"])}
         active = {node["key"] for node in population_topics(entry)}
+        titles = Counter(nodes[key]["title"] for key in active)
         for subject, key, topic in links:
             node = nodes.get(key)
             if not node:
@@ -112,11 +119,17 @@ def topic_views(db):
             historical_group = target["key"] not in active
             if historical_group:
                 target = node
+            parent = nodes.get(target["parent"])
             views.setdefault(topic, []).append(
                 {
                     "group": f"{subject}/{edition}/{target['key']}",
-                    "label": display_label(target, nodes),
-                    "historicalLabel": display_label(node, nodes),
+                    "label": display_label(code, target, nodes),
+                    "historicalLabel": display_label(code, node, nodes),
+                    "context": parent["title"]
+                    if code in ("9709", "9231")
+                    and parent
+                    and titles[target["title"]] > 1
+                    else None,
                     "legacy": key not in active,
                     "historicalGroup": historical_group,
                     "order": order[target["key"]],
@@ -278,7 +291,7 @@ def preview(db, subject, year, stage, papers):
         if node["number"] and catalogue.get(node["parent"], {}).get("populateChildren"):
             row["component"] = node["papers"][0]
         rows.append(
-            {"node": node["key"], "label": display_label(node, catalogue), **row}
+            {"node": node["key"], "label": display_label(code, node, catalogue), **row}
         )
     plan = {
         "subject": subject,
@@ -296,32 +309,51 @@ def preview(db, subject, year, stage, papers):
 
 def paper_topics(db, paper):
     row = db.execute(
-        """SELECT json_extract(p.doc,'$.year'), json_extract(c.doc,'$.name'), s.id,
-                  json_extract(s.doc,'$.code')
+        """SELECT json_extract(p.doc,'$.year'), s.id, json_extract(s.doc,'$.code')
            FROM papers p JOIN components c ON c.id=p.parent
            JOIN subjects s ON s.id=c.parent WHERE p.id=?""",
         (paper,),
     ).fetchone()
     if not row:
         return None
-    year, paper_number, subject, code = row
+    year, subject, code = row
     links = db.execute(
         "SELECT edition,node,topic FROM syllabus_links WHERE subject=?", (subject,)
     ).fetchall()
     if not links:
         return None
-    entry = find_edition(code, year)
     by_key = {(edition, node): topic for edition, node, topic in links}
+    linked_editions = {edition for edition, _, _ in links}
+    entry = find_edition(code, year)
+    if not entry or entry["edition"] not in linked_editions:
+        # Old past papers can use the student's configured edition for revision.
+        # Prefer the nearest configured year when multiple editions are available.
+        entry = next(
+            (
+                EDITIONS[edition][1]
+                for (edition,) in db.execute(
+                    """SELECT edition FROM syllabus_selections WHERE subject=?
+                       ORDER BY abs(year - ?), year DESC, stage""",
+                    (subject, year),
+                )
+                if edition in linked_editions and EDITIONS[edition][0] == code
+            ),
+            None,
+        )
     eligible = []
     if entry:
         catalogue = {node["key"]: node for node in entry["topics"]}
         for node in population_topics(entry):
             topic = by_key.get((entry["edition"], node["key"]))
-            if topic and paper_number in {str(number) for number in node["papers"]}:
+            if topic:
+                parent = catalogue.get(node["parent"])
                 eligible.append(
                     {
                         "id": topic,
-                        "label": display_label(node, catalogue),
+                        "label": display_label(code, node, catalogue),
+                        "parentLabel": display_label(code, parent, catalogue)
+                        if parent
+                        else None,
                         "parent": node["parent"],
                         "key": node["key"],
                     }

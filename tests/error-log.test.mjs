@@ -69,3 +69,19 @@ test("recompilation reflects edited and cleared notes and deleted attempts", () 
   const groups = compileErrorLog(updated, "");
   assert.deepEqual(groups.flatMap(group => group.entries.map(entry => entry.note)), ["Revised"]);
 });
+
+test("same-titled syllabus topics remain distinguishable and filter separately", () => {
+  const workspace = {
+    ...d,
+    _syllabusTopicViews: {
+      first: [{ ...view("paper-one", "Differentiation", 1), context: "Pure Mathematics 1" }],
+      second: [{ ...view("paper-three", "Differentiation", 2), context: "Pure Mathematics 3" }],
+    },
+    attempts: [attempt("original", [row("First method", "first"), row("Another method", "second")])],
+  };
+  const groups = compileErrorLog(workspace, "");
+  assert.deepEqual(groups.map(group => group.label), [
+    "Differentiation · Pure Mathematics 1", "Differentiation · Pure Mathematics 3",
+  ]);
+  assert.deepEqual(filterErrorLog(groups, "paper-three", "", "").map(group => group.entries[0].note), ["Another method"]);
+});
