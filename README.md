@@ -2,6 +2,8 @@
 
 A single-user, offline study journal for Cambridge International AS and A-level past papers. The six pages cover the dashboard, paper library, marking, topics, analytics and settings. All study records and PDFs stay on your machine.
 
+Development is desktop-first. See the [desktop roadmap and proposed native startup plan](docs/desktop-roadmap.md). Android is paused at Stage 8.3. See the [Android resumption instructions](docs/android-roadmap.md#resuming-android).
+
 ## Phase 7 · isolated pairing test
 
 Follow the [Phase 7 runbook](docs/android-pairing.md) for disposable startup, shutdown, builds, recovery and verification. The pairing test APK has a separate ID and signer. Eight-character enrolment passed on the approved private route. Physical replacement across distinct devices and live denial from a second peer remain deferred. Keep existing DEV and production resources untouched.

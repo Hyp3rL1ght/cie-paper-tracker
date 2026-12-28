@@ -4,6 +4,14 @@ Phases 1–6 passed verification. Phase 7 passed the release regression suite an
 
 [Architecture](android-architecture.md) · [Protocol and failure tests](sync-protocol.md) · [Development commands](../README.md#android-branch-development-port-8081)
 
+## Resuming Android
+
+Android development is paused indefinitely at the host-verified Stage 8.3 checkpoint `bc242ec`. Stages 8.4 and 8.5 are pending. The [Stage 8.3 acceptance record](phase-8-progress.md#stage-83-acceptance--manual-android-exchange) records the host checks and outstanding handset verification.
+
+1. After explicit approval to resume, switch to `feature/android-offline-sync` from a clean working tree and verify the branch and checkpoint. Review the shared schema and API changes from desktop development before integrating any of them.
+2. Use the [isolated pairing runbook](android-pairing.md) and [Stage 8 laptop exchange guide](phase-8-laptop-exchange.md#running-isolated-checks) with synthetic workspaces. Preserve existing DEV data, installations, signing material and private routing.
+3. Resume with [8.4 review and interface](phase-8-plan.md#84--review-and-interface), using the [decision envelope](phase-8-laptop-exchange.md#decision-envelope-consumed-by-android). Follow it with [8.5 reliability and physical acceptance](phase-8-plan.md#85--reliability-and-physical-acceptance) once approved. Before touching an installed pairing build, verify its package, signer and independent recovery export using the physical checklist.
+
 ## Operating limits
 
 Work only in this checkout on `feature/android-offline-sync`. Check `git branch --show-current` and `git status --short` before each phase. Stop on a branch mismatch. No worktree, merge, push, production migration or Serve reconfiguration is part of development. Preserve the existing references, deployment, production SQLite, volumes and records. Use synthetic data and temporary test databases. Do not import real backups into development.
