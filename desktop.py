@@ -3,66 +3,37 @@
 import argparse
 import errno
 import os
-import shutil
 import socket
 import sqlite3
 import subprocess
 import sys
 import venv
+from contextlib import ExitStack, closing
 from pathlib import Path
 
 import desktop_background
+import desktop_update
 
 ROOT = Path(__file__).resolve().parent
 VENV = ROOT / ".venv"
 WINDOWS = sys.platform == "win32"
 PYTHON = VENV / ("Scripts/python.exe" if WINDOWS else "bin/python")
 HOST = "127.0.0.1"
+MIGRATING = ".desktop-migrating"
 
 
 def setup():
     if sys.version_info[:2] not in ((3, 13), (3, 14)):
         raise RuntimeError("Run setup with Python 3.13 or 3.14.")
-    npm = shutil.which("npm.cmd" if WINDOWS else "npm")
-    node = shutil.which("node")
-    if not node or not npm:
-        raise RuntimeError(
-            "Install Node.js 22.18 or newer with npm and reopen the terminal."
-        )
-    version = subprocess.check_output([node, "--version"], text=True).strip()
-    if tuple(map(int, version.removeprefix("v").split(".")[:2])) < (22, 18):
-        raise RuntimeError(f"Found Node.js {version}. Install Node.js 22.18 or newer.")
-
-    if not PYTHON.is_file():
-        print("Creating the project virtual environment.", flush=True)
-        venv.create(VENV, with_pip=True)
-    steps = (
-        (
-            [
-                str(PYTHON),
-                "-m",
-                "pip",
-                "install",
-                "--disable-pip-version-check",
-                "-r",
-                "requirements.txt",
-            ],
-            "Installing pinned Python dependencies failed. Check the error above and your package index access.",
-        ),
-        (
-            [npm, "ci", "--no-audit", "--no-fund"],
-            "Installing locked frontend dependencies failed. Check the error above and your npm registry access.",
-        ),
-        (
-            [npm, "run", "build"],
-            "Building the frontend failed. Check the build output above.",
-        ),
-    )
-    for command, failure in steps:
-        try:
-            subprocess.run(command, check=True)
-        except subprocess.CalledProcessError as exc:
-            raise RuntimeError(failure) from exc
+    with desktop_update.lock(desktop_background.RUNTIME / "prepare.lock"):
+        desktop_update.idle_ports()
+        preparation = desktop_update.Preparation(ROOT)
+        if not PYTHON.is_file():
+            print("Creating the project virtual environment.", flush=True)
+            venv.create(VENV, with_pip=True)
+            preparation.python = True
+        preparation.prepare(PYTHON)
+        preparation.finish()
     launcher = r".\start.cmd" if WINDOWS else "./start.sh"
     print(f"Setup complete. Run {launcher} to start the tracker.")
 
@@ -108,39 +79,150 @@ def migrate_copy(source, destination):
     )
 
 
-def serve(port, background=False):
-    if not (ROOT / "dist/index.html").is_file():
-        raise RuntimeError(
-            "Frontend build is missing. Run the README setup command again."
-        )
-    try:
-        import uvicorn
+def workspace_schema(workspace, *, recover_journal=False):
+    from backend import recovery, store
 
-        from backend import recovery, store
-    except ImportError as exc:
-        raise RuntimeError(
-            "Python dependencies are missing. Run the README setup command again."
-        ) from exc
-
-    workspace = store.ROOT
     if (workspace / recovery.COPY_MARKER).exists():
         raise RuntimeError(
             "This migration copy is incomplete. Retry from the original workspace with a new destination."
         )
-    if (
-        store.protected_path(workspace)
-        and (workspace / recovery.WORKSPACE_DB).is_file()
-        and not recovery.sqlite_sidecars(workspace)
-    ):
+    db = workspace / recovery.WORKSPACE_DB
+    sidecars = recovery.sqlite_sidecars(workspace)
+    if not (db.exists() or db.is_symlink() or sidecars):
+        return None, len(store.MIGRATIONS)
+    if recover_journal and sidecars and db.is_file() and not db.is_symlink():
+        # Open the existing file only. SQLite can perform normal crash recovery
+        # before checking the schema. Never delete a journal or WAL manually.
+        with closing(sqlite3.connect(db.as_uri() + "?mode=rw", uri=True)) as connection:
+            version = connection.execute("pragma user_version").fetchone()[0]
+    else:
         version = recovery.offline_schema(workspace)
-        if 0 < version < len(store.MIGRATIONS):
-            launcher = r".\start.cmd" if WINDOWS else "./start.sh"
-            raise RuntimeError(
-                f"Workspace schema {version} needs a verified migration copy (schema {len(store.MIGRATIONS)}). "
-                f"Stop any tracker using this workspace, then run {launcher} --migrate-copy data-native. "
-                f"Launch the new workspace with {launcher} --data-dir data-native."
-            )
+    if not 1 <= version <= len(store.MIGRATIONS):
+        raise RuntimeError(f"Unsupported schema {version} in {workspace}.")
+    return version, len(store.MIGRATIONS)
 
+
+def migrate_workspace(workspace, explicit_workspace):
+    from backend import recovery, store
+
+    if not workspace.exists():
+        return
+    with desktop_update.workspace_lock(workspace):
+        marker = workspace / MIGRATING
+        interrupted = marker.exists()
+        if interrupted and not explicit_workspace:
+            raise RuntimeError(
+                f'Retry --update with --data-dir "{workspace}" to resume migration.'
+            )
+        if interrupted and not (workspace / recovery.WORKSPACE_DB).is_file():
+            raise RuntimeError(
+                f"The database is missing from the interrupted migration in {workspace}."
+            )
+        if interrupted or explicit_workspace:
+            # Previous launcher versions only published leases for background
+            # processes via their control endpoint.
+            desktop_update.require_workspace_stopped(workspace)
+        version, target = workspace_schema(workspace, recover_journal=interrupted)
+        if not interrupted and (version is None or version == target):
+            return
+        if not explicit_workspace:
+            raise RuntimeError(
+                f"Schema {version} in {workspace} needs migration. "
+                f'Rerun --update with --data-dir "{workspace}" to select it explicitly.'
+            )
+        if workspace == Path("/data").resolve():
+            raise RuntimeError("Use --migrate-copy for the protected /data workspace.")
+        if not interrupted:
+            recovery.write_file(marker, b"Desktop schema migration in progress\n")
+        print(
+            f"Verifying schema {version} → {target} in {workspace}. "
+            "An upgrade creates a verified recovery point.",
+            flush=True,
+        )
+        store.initialize(desktop_migration=True)
+        marker.unlink()
+        recovery.sync_dir(workspace)
+
+
+def update(port, workspace, explicit_workspace):
+    with desktop_update.lock(desktop_background.RUNTIME / "prepare.lock"):
+        instance = desktop_background.request(port)
+        if instance is not None and instance.get(
+            "workspace"
+        ) != desktop_background.identifier(workspace):
+            raise RuntimeError(
+                f"The tracker on port {port} uses a different workspace."
+            )
+        preparation = desktop_update.Preparation(ROOT)
+        shared_changes = preparation.python or preparation.node or preparation.frontend
+        restart = instance is not None and (
+            shared_changes or instance.get("source") != preparation.current["runtime"]
+        )
+        if shared_changes:
+            desktop_update.idle_ports(selected=port)
+        if restart:
+            desktop_background.stop(port, wait=True)
+            instance = None
+
+        # Refuse a port conflict before touching any workspace.
+        if instance is None:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+                bind(listener, port)
+        preparation.prepare(PYTHON)
+        if instance is None:
+            load_app()
+            migrate_workspace(workspace, explicit_workspace)
+
+        preparation.finish()
+        print("Desktop preparation is current.", flush=True)
+        return instance
+
+
+def bind(listener, port):
+    if WINDOWS:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    else:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        listener.bind((HOST, port))
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EADDRINUSE, 10013, 10048):
+            raise RuntimeError(
+                f"{HOST}:{port} is in use or reserved. If the tracker is already open, "
+                f"use http://{HOST}:{port}. Otherwise stop the other service or pass --port 8082."
+            ) from exc
+        raise
+
+
+def serve(port, workspace, background=False):
+    with ExitStack() as leases:
+        with desktop_update.lock(desktop_background.RUNTIME / "prepare.lock"):
+            listener = leases.enter_context(
+                socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            )
+            bind(listener, port)
+            leases.enter_context(
+                desktop_update.lock(desktop_background.RUNTIME / f"{port}.server")
+            )
+            leases.enter_context(desktop_update.workspace_lock(workspace))
+            if (desktop_background.RUNTIME / "preparing.json").exists():
+                raise RuntimeError(
+                    "Desktop preparation was interrupted. Retry with --update."
+                )
+            if (workspace / MIGRATING).exists():
+                raise RuntimeError(
+                    f'Retry --update with --data-dir "{workspace}" to resume migration.'
+                )
+            version, target = workspace_schema(workspace, recover_journal=True)
+            if version is not None and version < target:
+                raise RuntimeError(
+                    f'Workspace schema {version} needs an upgrade. Run --update --data-dir "{workspace}" '
+                    "or use --migrate-copy to keep the original untouched."
+                )
+        run_server(listener, port, workspace, background)
+
+
+def load_app():
     # Desktop startup is loopback-only even in an Android or Docker dev shell.
     for name in (
         "PAIR_DEPLOYMENT",
@@ -149,51 +231,41 @@ def serve(port, background=False):
     ):
         os.environ.pop(name, None)
 
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        if WINDOWS:
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        else:
-            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            listener.bind((HOST, port))
-        except OSError as exc:
-            if exc.errno in (errno.EACCES, errno.EADDRINUSE, 10013, 10048):
-                raise RuntimeError(
-                    f"{HOST}:{port} is in use or reserved. If the tracker is already open, "
-                    f"use http://{HOST}:{port}. Otherwise stop the other service or pass --port 8082."
-                ) from exc
-            raise
+    from backend.main import app
 
-        try:
-            from backend.main import app
-        except ImportError as exc:
-            raise RuntimeError(
-                "Python dependencies are incomplete. Run the README setup command again."
-            ) from exc
+    return app
 
-        print(
-            f"Tracker at http://{HOST}:{port} after startup. Press Ctrl+C to stop.",
-            flush=True,
+
+def run_server(listener, port, workspace, background):
+    if not (ROOT / "dist/index.html").is_file():
+        raise RuntimeError("Frontend build is missing. Run the launcher with --update.")
+    import uvicorn
+
+    app = load_app()
+    print(
+        f"Tracker at http://{HOST}:{port} after startup. Press Ctrl+C to stop.",
+        flush=True,
+    )
+    print(f"Workspace directory: {workspace}", flush=True)
+    server = uvicorn.Server(uvicorn.Config(app, proxy_headers=False, lifespan="on"))
+    app.state.desktop_instance = {
+        "checkout": desktop_background.identifier(ROOT),
+        "workspace": desktop_background.identifier(workspace),
+        "background": background,
+        "source": desktop_update.runtime_source(ROOT),
+    }
+    if background:
+        token = desktop_background.publish_token(port)
+
+        def shutdown():
+            server.should_exit = True
+
+        app.state.desktop_control = (token, shutdown)
+    server.run(sockets=[listener])
+    if not server.started:
+        raise RuntimeError(
+            "Workspace startup failed. See the error above for the database or storage issue."
         )
-        print(f"Workspace directory: {workspace}", flush=True)
-        server = uvicorn.Server(uvicorn.Config(app, proxy_headers=False, lifespan="on"))
-        app.state.desktop_instance = {
-            "checkout": desktop_background.identifier(ROOT),
-            "workspace": desktop_background.identifier(workspace),
-            "background": background,
-        }
-        if background:
-            token = desktop_background.publish_token(port)
-
-            def shutdown():
-                server.should_exit = True
-
-            app.state.desktop_control = (token, shutdown)
-        server.run(sockets=[listener])
-        if not server.started:
-            raise RuntimeError(
-                "Workspace startup failed. See the error above for the database or storage issue."
-            )
 
 
 def main():
@@ -226,6 +298,11 @@ def main():
     )
     mode.add_argument("--background-child", action="store_true", help=argparse.SUPPRESS)
     start.add_argument(
+        "--update",
+        action="store_true",
+        help="Prepare changed files and safely upgrade the selected workspace",
+    )
+    start.add_argument(
         "--no-browser",
         action="store_true",
         help="Skip opening the browser in background mode",
@@ -233,6 +310,12 @@ def main():
     args = parser.parse_args()
     if args.command == "start" and not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
+    if (
+        args.command == "start"
+        and args.update
+        and (args.stop or args.migrate_copy is not None or args.background_child)
+    ):
+        parser.error("--update can be combined with foreground or background launch")
     os.chdir(ROOT)
     try:
         if args.command == "setup":
@@ -242,6 +325,17 @@ def main():
             workspace = (
                 args.data_dir or Path(os.environ.get("TRACKER_DATA", "data"))
             ).resolve()
+            os.environ["TRACKER_DATA"] = str(workspace)
+            if args.update:
+                instance = update(args.port, workspace, args.data_dir is not None)
+                if instance is not None:
+                    desktop_background.use_instance(
+                        instance,
+                        workspace,
+                        args.port,
+                        args.background and not args.no_browser,
+                    )
+                    return 0
             if args.migrate_copy is not None:
                 if args.migrate_copy.is_symlink() or args.migrate_copy.is_junction():
                     raise ValueError(
@@ -249,14 +343,21 @@ def main():
                     )
                 destination = args.migrate_copy.resolve()
                 os.environ["TRACKER_DATA"] = str(destination)
-                migrate_copy(workspace, destination)
+                if not workspace.is_dir():
+                    raise ValueError(f"Source workspace does not exist: {workspace}")
+                with desktop_update.workspace_lock(workspace):
+                    desktop_update.require_workspace_stopped(workspace)
+                    if (workspace / MIGRATING).exists():
+                        raise RuntimeError(
+                            "Resume the interrupted in-place update before copying this workspace."
+                        )
+                    migrate_copy(workspace, destination)
             elif args.stop:
                 desktop_background.stop(args.port)
             elif args.background:
                 desktop_background.launch(args.port, workspace, not args.no_browser)
             else:
-                os.environ["TRACKER_DATA"] = str(workspace)
-                serve(args.port, background=args.background_child)
+                serve(args.port, workspace, background=args.background_child)
     except (
         ImportError,
         OSError,
@@ -268,7 +369,11 @@ def main():
         print(f"Tracker: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
-        return 0 if args.command == "start" and args.migrate_copy is None else 130
+        return (
+            0
+            if args.command == "start" and args.migrate_copy is None and not args.update
+            else 130
+        )
     return 0
 
 

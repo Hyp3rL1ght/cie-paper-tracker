@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 import secrets
+import socket
 import subprocess
 import sys
 import tempfile
@@ -122,7 +123,7 @@ def launch(port, workspace, open_browser):
     )
 
 
-def stop(port):
+def stop(port, *, wait=False):
     instance = request(port)
     if instance is None:
         print(f"No healthy tracker from this checkout is listening on port {port}.")
@@ -145,3 +146,26 @@ def stop(port):
             f"The tracker did not accept the stop request. Check {RUNTIME / f'{port}.log'}."
         )
     print(f"Tracker on port {port} is shutting down gracefully.")
+
+    if wait:
+        deadline = time.monotonic() + START_TIMEOUT
+        while time.monotonic() < deadline:
+            if is_available(port):
+                return
+            time.sleep(0.1)
+        raise RuntimeError(
+            f"Tracker on port {port} did not stop in time. Stop it and retry."
+        )
+
+
+def is_available(port):
+    with closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as listener:
+        if sys.platform == "win32":
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            listener.bind((HOST, port))
+        except OSError:
+            return False
+        return True

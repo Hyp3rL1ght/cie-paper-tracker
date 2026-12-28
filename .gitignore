@@ -6,6 +6,8 @@ dist/
 # Python
 .venv/
 /.desktop/
+.desktop.lock
+.desktop-migrating
 __pycache__/
 *.pyc
 .pytest_cache/

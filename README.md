@@ -2,11 +2,11 @@
 
 A single-user, offline study journal for Cambridge International AS and A-level past papers. The six pages cover the dashboard, paper library, marking, topics, analytics and settings. All study records and PDFs stay on your machine.
 
-Development is desktop-first. See the [desktop roadmap and progress record](docs/desktop-roadmap.md). Android is paused at Stage 8.3. See the [Android resumption instructions](docs/android-roadmap.md#resuming-android).
+Desktop development uses the default branch, `public/desktop`. See the [desktop roadmap and progress record](docs/desktop-roadmap.md). Android is paused at Stage 8.3. See the [Android resumption instructions](docs/android-roadmap.md#resuming-android).
 
 ## Start directly on this machine
 
-Install Python 3.13 or 3.14 with SQLite and Node.js 22.18 or newer with npm. Clone the repository and use a revision containing the desktop launch scripts.
+Install Python 3.13 or 3.14 with SQLite and Node.js 22.18 or newer with npm. Clone the repository on its default branch.
 
 ```sh
 git clone https://github.com/Hyp3rL1ght/cie-paper-tracker.git
@@ -46,7 +46,41 @@ On Windows, double-click `launch-desktop.cmd` to open the tracker in the system 
 
 The background launcher reopens an existing healthy tracker for the selected workspace. A different workspace on the same port must be stopped first or use a different `--port`. Pass the same port when stopping a background instance. Startup and shutdown messages are written to `.desktop/8080.log` for the default port. Use the foreground launcher for troubleshooting or **Ctrl+C** to stop a foreground session.
 
-To update, export a [full backup](#back-up-and-restore), stop the server, update the checkout, run setup again and launch. If the launcher reports an older schema in a protected workspace, follow the copy workflow below.
+### Update a desktop checkout
+
+On Linux or macOS:
+
+```sh
+git pull
+./start.sh --update
+```
+
+On Windows:
+
+```powershell
+git pull
+.\start.cmd --update
+```
+
+Pass your usual options, for example `./start.sh --update --background --no-browser --port 8082 --data-dir data-native`. The updater reuses a current instance on the selected port and workspace. It gracefully stops a matching background instance when a restart is needed. Stop a foreground instance with **Ctrl+C** and rerun the command when prompted. Stop other instances of this checkout before updating shared dependencies or the frontend. Use the same port and workspace as the instance you intend to update.
+
+- The launcher records successful preparation under the checkout's ignored `.desktop/` directory. It compares actual file contents, so it handles several pulls, local changes and reversions.
+- Documentation-only changes need no installation, build or restart. Backend and syllabus catalogue changes need a restart. Frontend source and build configuration changes rebuild the bundle. Changes to pinned Python requirements run pip. Changes to the JavaScript manifest or lockfile run `npm ci` and rebuild. Missing or changed files in the bundle trigger a rebuild.
+- Existing checkouts without preparation metadata run the full preparation once. The normal launch command stays offline and skips the toolchain. The update command uses Node.js only for frontend work and may need registry access when dependencies change.
+
+If preparation fails or is interrupted, read the terminal output, let any still-running install or build finish, and rerun the same update command. The last successful preparation is kept and interrupted install or build steps are retried, even if you revert the checkout. If the background server fails to start after preparation, check the existing `.desktop/<port>.log` or run the launcher in the foreground.
+
+### Upgrade a desktop workspace schema
+
+The update command checks the SQLite schema of the selected workspace even when the checkout is already prepared. If an older database needs upgrading, stop all processes using it, including any older launcher, Docker instance or external process, and run the update again with an explicit `--data-dir`. For the default desktop workspace:
+
+```sh
+./start.sh --update --data-dir data
+```
+
+On Windows, use `.\start.cmd --update --data-dir data`. Use your actual workspace path in place of `data` if you normally use a custom directory. The in-place upgrade creates and verifies a recovery point under `<workspace>/recovery/<id>/` before applying the existing transactional migrations. It verifies the study records and sync history, and keeps the PDFs and existing recovery points. The Compose path `/data` remains protected by the copy workflow.
+
+If an upgrade is interrupted, rerun the same command with the same explicit path. Keep any SQLite sidecars with their database. When the updater reports sidecars from outside its own interrupted migration, stop the application that opened the workspace and close it cleanly before retrying. If verification fails repeatedly, preserve the workspace and its recovery directory. Start the new release against a new empty workspace, then preview and restore the recovery point's `portable.json` via [Settings](#back-up-and-restore). Keep the physical recovery point alongside the portable backup for full history recovery. Use the copy workflow below when you want to leave the original workspace intact.
 
 ### Migrate an older native workspace
 
@@ -202,7 +236,7 @@ Previously populated subtopics and generic paper headings appear under **Histori
 
 The bundled catalogue is available offline. It covers 2028 in all five standard subjects and shares entries with other verified years where the topic structure and component mapping match. For a year outside the catalogue, use manual topics in **Settings → Syllabus topics**. Full JSON backups include syllabus selections and links. CSV carries topic records and marking tags. Use a current desktop build to restore a backup with catalogue metadata.
 
-This milestone adds SQLite schema 5. To keep an older native workspace intact while upgrading, stop the tracker and use `./start.sh --data-dir OLD_WORKSPACE --migrate-copy NEW_WORKSPACE`, then launch the new workspace with `--data-dir NEW_WORKSPACE`. On Windows use `.\start.cmd` for the same commands.
+Syllabus selections and topic links require SQLite schema 5. See [desktop workspace upgrades](#upgrade-a-desktop-workspace-schema) and [the copy workflow](#migrate-an-older-native-workspace).
 
 ## Cambridge threshold retrieval
 

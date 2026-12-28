@@ -1,6 +1,6 @@
 # Desktop roadmap
 
-`feature/desktop-first` starts at `bc242ec`, the host-verified Android Stage 8.3 checkpoint. The browser build uses the existing HTTP API. Pairing is opt-in and the incremental exchange listener requires explicit Stage 8 configuration and an isolated workspace. Keep the SQLite migrations, journal and shared data contracts compatible where practical. Android feature parity is outside the desktop roadmap.
+The default branch, `public/desktop`, starts at `bc242ec`, the host-verified Android Stage 8.3 checkpoint. The browser build uses the existing HTTP API. Pairing is opt-in and the incremental exchange listener requires explicit Stage 8 configuration and an isolated workspace. Keep the SQLite migrations, journal and shared data contracts compatible where practical. Android feature parity is outside the desktop roadmap.
 
 1. **Docker-free desktop operation.** Add native startup, automated project dependency setup and a GitHub clone-and-run workflow. Keep Docker optional.
 2. **Desktop distribution.** Prioritise Windows, then macOS and Linux, with minimal installation steps.
@@ -55,3 +55,14 @@ Mathematics and Further Mathematics now populate the topics directly beneath eac
 The shared catalogue rule also expands science practical papers into their official skill headings. Physics and Chemistry use the stated skill groups for AS Paper 3 and A2 Paper 5. Biology has the same practical heading structure and remains outside the bundled catalogue. Topic labels keep official subheading numbers, with edition metadata available in syllabus setup. [Physics practical assessment](https://www.cambridgeinternational.org/Images/744626-2028-2030-syllabus.pdf#page=42) · [Chemistry practical assessment](https://www.cambridgeinternational.org/Images/744624-2028-2030-syllabus.pdf#page=58) · [Biology practical assessment](https://www.cambridgeinternational.org/Images/744622-2028-2030-syllabus.pdf#page=52)
 
 Rebuilt the installed frontend and checked the Settings topic list in Firefox with disposable data. All 45 focused Python tests and both frontend suites passed. Existing practical-paper tags are retained for history and backup.
+
+### Incremental desktop updates
+
+After `git pull`, run `./start.sh --update` on Linux or macOS, or `.\start.cmd --update` on Windows. Keep the usual workspace, port and launch options. The launcher fingerprints Python and Node dependency inputs, frontend sources and build output, backend code and the syllabus catalogue. It records successful preparation locally and retries interrupted steps. Documentation edits skip the toolchain. [Update and failure handling](../README.md#update-a-desktop-checkout)
+
+An older SQLite database needs an explicit `--data-dir`. Stop all processes using that workspace and use the existing verified backup and migration path through `--update`. A matching background instance on the selected port can shut down automatically. Interrupted migrations can be retried against the same path. Keep the recovery point and use a new workspace for recovery if verification fails. [Migration and recovery](../README.md#upgrade-a-desktop-workspace-schema)
+
+Linux smoke tests used disposable workspaces and covered background reuse and restart, foreground startup without Node on PATH, selective preparation, failed-build retry, and schema 1 to 5 migration with a verified recovery copy. The five updater regressions, three JavaScript suites, Ruff, ESLint, TypeScript and the production build passed. The full Python suite retained the existing pairing test failure in `test_v2_rollback_and_repeat`, reproduced on the starting commit.
+
+- [ ] Native macOS setup, incremental update, workspace locks, migration and recovery smoke tests.
+- [ ] Native Windows setup, batch launch and shutdown, incremental update, and exclusive workspace locking and verified recovery on NTFS.
