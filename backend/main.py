@@ -1,5 +1,6 @@
 import csv
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -339,6 +340,29 @@ async def ingest(fmt: str, request: Request, apply: bool = False):
             response.delete_cookie("csv-review", path="/api/import/csv")
         return response
     return stats
+
+
+@app.get("/api/desktop/instance")
+async def desktop_instance():
+    instance = getattr(app.state, "desktop_instance", None)
+    if instance is None:
+        raise HTTPException(404)
+    return instance
+
+
+@app.post("/api/desktop/instance")
+async def desktop_shutdown(request: Request):
+    control = getattr(app.state, "desktop_control", None)
+    if control is None:
+        raise HTTPException(404)
+    token, shutdown = control
+    authorization = request.headers.getlist("authorization")
+    if len(authorization) != 1 or not hmac.compare_digest(
+        authorization[0].encode(), f"Bearer {token}".encode()
+    ):
+        raise HTTPException(403)
+    shutdown()
+    return app.state.desktop_instance
 
 
 if Path("dist").is_dir():

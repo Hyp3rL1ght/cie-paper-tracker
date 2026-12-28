@@ -35,6 +35,17 @@ Open [http://127.0.0.1:8080](http://127.0.0.1:8080) after startup. Stop with **C
 
 The launcher binds only to loopback. Records and PDFs live in `data/` by default. Set `TRACKER_DATA` before launch to choose another workspace. Relative paths resolve from the checkout. On Windows, use a writable local NTFS directory for the workspace. Attachment publishing and recovery require directory flushes, so an unsupported filesystem or insufficient permissions can cause these writes to fail.
 
+### Run without a terminal
+
+On Windows, double-click `launch-desktop.cmd` to open the tracker in the system browser and `stop-desktop.cmd` to shut it down. For a workspace other than `data/`, create a shortcut to `launch-desktop.cmd` with `--data-dir "path-to-workspace"` appended to the target, or run the script with that argument. On Linux and macOS, use these commands.
+
+```sh
+./start.sh --background --data-dir data-native
+./start.sh --stop
+```
+
+The background launcher reopens an existing healthy tracker for the selected workspace. A different workspace on the same port must be stopped first or use a different `--port`. Pass the same port when stopping a background instance. Startup and shutdown messages are written to `.desktop/8080.log` for the default port. Use the foreground launcher for troubleshooting or **Ctrl+C** to stop a foreground session.
+
 To update, export a [full backup](#back-up-and-restore), stop the server, update the checkout, run setup again and launch. If the launcher reports an older schema in a protected workspace, follow the copy workflow below.
 
 ### Migrate an older native workspace
@@ -52,7 +63,9 @@ After successful verification, use `--data-dir data-native` each time you start,
 
 ### Move from Docker to native
 
-While the Docker tracker is running, export **Settings → Backup & data transfer → Full backup**. Stop the Compose service with `docker compose stop`, which retains its volume. Start a fresh native workspace with `./start.sh --data-dir data-native` (Windows `.\start.cmd --data-dir data-native`), then preview and confirm the full restore in Settings. Verify the restored records and PDFs before retiring the Docker workspace. Full backups transfer study records and referenced PDFs. Keep the Docker volume for its existing backup and recovery history.
+The Compose service keeps its data in the named volume mounted at `/data` inside the container. The repository's `data/` folder is a separate native workspace. If the original Docker service is stopped, start its existing container with `docker compose start tracker`. Export **Settings → Backup & data transfer → Full backup**, then stop the service with `docker compose stop tracker`, which retains its volume.
+
+Choose a new, unused native workspace directory, such as `data-from-docker`. Start it with `./start.sh --data-dir data-from-docker` (Windows `.\start.cmd --data-dir data-from-docker`), then preview and confirm the full restore in Settings. Verify the restored records and PDFs before relying on the new workspace. Keep the Docker volume and any earlier native workspace, which may contain different records. A full restore replaces the contents of its destination.
 
 ## Phase 7 · isolated pairing test
 

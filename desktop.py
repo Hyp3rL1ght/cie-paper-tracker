@@ -11,6 +11,8 @@ import sys
 import venv
 from pathlib import Path
 
+import desktop_background
+
 ROOT = Path(__file__).resolve().parent
 VENV = ROOT / ".venv"
 WINDOWS = sys.platform == "win32"
@@ -106,7 +108,7 @@ def migrate_copy(source, destination):
     )
 
 
-def serve(port):
+def serve(port, background=False):
     if not (ROOT / "dist/index.html").is_file():
         raise RuntimeError(
             "Frontend build is missing. Run the README setup command again."
@@ -175,6 +177,18 @@ def serve(port):
         )
         print(f"Workspace directory: {workspace}", flush=True)
         server = uvicorn.Server(uvicorn.Config(app, proxy_headers=False, lifespan="on"))
+        app.state.desktop_instance = {
+            "checkout": desktop_background.identifier(ROOT),
+            "workspace": desktop_background.identifier(workspace),
+            "background": background,
+        }
+        if background:
+            token = desktop_background.publish_token(port)
+
+            def shutdown():
+                server.should_exit = True
+
+            app.state.desktop_control = (token, shutdown)
         server.run(sockets=[listener])
         if not server.started:
             raise RuntimeError(
@@ -195,11 +209,26 @@ def main():
     start.add_argument(
         "--data-dir", type=Path, help="Workspace directory (overrides TRACKER_DATA)"
     )
-    start.add_argument(
+    mode = start.add_mutually_exclusive_group()
+    mode.add_argument(
         "--migrate-copy",
         type=Path,
         metavar="NEW_DIRECTORY",
         help="Copy and migrate a stopped workspace without starting a server",
+    )
+    mode.add_argument(
+        "--background",
+        action="store_true",
+        help="Start or reopen the tracker in the system browser",
+    )
+    mode.add_argument(
+        "--stop", action="store_true", help="Stop the background tracker on this port"
+    )
+    mode.add_argument("--background-child", action="store_true", help=argparse.SUPPRESS)
+    start.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Skip opening the browser in background mode",
     )
     args = parser.parse_args()
     if args.command == "start" and not 1 <= args.port <= 65535:
@@ -221,9 +250,13 @@ def main():
                 destination = args.migrate_copy.resolve()
                 os.environ["TRACKER_DATA"] = str(destination)
                 migrate_copy(workspace, destination)
+            elif args.stop:
+                desktop_background.stop(args.port)
+            elif args.background:
+                desktop_background.launch(args.port, workspace, not args.no_browser)
             else:
                 os.environ["TRACKER_DATA"] = str(workspace)
-                serve(args.port)
+                serve(args.port, background=args.background_child)
     except (
         ImportError,
         OSError,

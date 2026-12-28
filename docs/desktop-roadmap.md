@@ -25,3 +25,9 @@ Attachment and recovery writes propagate directory flush errors. Windows uses a 
 The repository's native workspace was on SQLite schema 1. The launcher now points users at `--migrate-copy` when a protected workspace needs schema 4. The command verifies a fresh copy, applies the existing migrations to it and retains the recovery point. Use `--data-dir` to launch the new workspace. The README also records the Docker full-backup transfer to native. [Migration and transfer instructions](../README.md#migrate-an-older-native-workspace)
 
 The real source was inspected read-only. An isolated copy migrated from 1 to 4 and served the original study records before clean shutdown. Original file contents and modification times matched. The 38 focused migration and storage tests passed, including portable restore with shared PDFs. Graphify was refreshed incrementally.
+
+### Docker source and background launcher
+
+Read-only inspection confirmed that the production Docker named volume and the repository's native data are different workspaces. The production records remain in the Docker volume, and the native workspace also has distinct records. Restore Docker's full export into a new native workspace and retain both original workspaces. [Docker transfer instructions](../README.md#move-from-docker-to-native)
+
+The background launcher opens the system browser, reuses a healthy tracker for the selected workspace, logs under `.desktop/` and provides authenticated graceful shutdown. The foreground launcher remains available. Linux smoke checks covered launch, browser invocation, foreground and background reuse, workspace and port conflicts, and graceful shutdown. Fifteen focused Python tests passed. The Windows launch and stop scripts still need native verification. [Background launch instructions](../README.md#run-without-a-terminal)
