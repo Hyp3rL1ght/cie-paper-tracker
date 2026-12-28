@@ -248,11 +248,67 @@ def verify_history(db, manifest):
 
 
 def sync_dir(directory):
+    if os.name == "nt":
+        sync_windows_directory(directory)
+        return
     fd = os.open(directory, os.O_DIRECTORY)
     try:
         os.fsync(fd)
     finally:
         os.close(fd)
+
+
+def sync_windows_directory(directory):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    open_directory = kernel.CreateFileW
+    open_directory.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    )
+    open_directory.restype = wintypes.HANDLE
+    for operation in (kernel.FlushFileBuffers, kernel.CloseHandle):
+        operation.argtypes = (wintypes.HANDLE,)
+        operation.restype = wintypes.BOOL
+
+    # GENERIC_WRITE, share read/write/delete, OPEN_EXISTING, BACKUP_SEMANTICS.
+    handle = open_directory(
+        os.fspath(directory), 0x40000000, 7, None, 3, 0x02000000, None
+    )
+    if handle == ctypes.c_void_p(-1).value:
+        raise ctypes.WinError(
+            ctypes.get_last_error(), f"Cannot open directory for flush: {directory}"
+        )
+    flush_error = 0
+    try:
+        if not kernel.FlushFileBuffers(handle):
+            flush_error = ctypes.get_last_error()
+            raise ctypes.WinError(flush_error, f"Cannot flush directory: {directory}")
+    finally:
+        if not kernel.CloseHandle(handle) and not flush_error:
+            raise ctypes.WinError(
+                ctypes.get_last_error(), f"Cannot close directory handle: {directory}"
+            )
+
+
+def sync_tree(root):
+    """Flush a private copied tree from the files up before publishing it."""
+    for folder, _, files in root.walk(top_down=False, on_error=_raise_walk_error):
+        for name in files:
+            with (folder / name).open("r+b") as stream:
+                os.fsync(stream.fileno())
+        sync_dir(folder)
+
+
+def _raise_walk_error(error):
+    raise error
 
 
 def write_file(path, data):
@@ -298,6 +354,7 @@ def capture(db, root):
         raise OSError("Insufficient space for verified recovery and migration")
     folder = root / "recovery"
     folder.mkdir(mode=0o700, exist_ok=True)
+    sync_dir(root)
     dest = folder / journal.uid()
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         output = Path(tmp)
@@ -337,6 +394,7 @@ def capture(db, root):
             "files": file_hashes(output),
         }
         write_file(output / "manifest.json", json.dumps(manifest).encode())
+        sync_tree(output)
         output.rename(dest)
         sync_dir(folder)
     return dest
@@ -386,3 +444,5 @@ def restore_copy(point, destination):
             or verify(db, destination, version) != manifest["records"]
         ):
             raise RuntimeError("Recovered database failed verification")
+    sync_tree(destination)
+    sync_dir(destination.parent)

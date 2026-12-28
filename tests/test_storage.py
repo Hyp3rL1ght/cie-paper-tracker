@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from backend import cambridge, main, store, transfer
+from backend import cambridge, main, recovery, store, transfer
 
 
 def uid():
@@ -211,6 +211,26 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(
             len(json.loads(previous[0].read_text())["tables"]["attempts"]), 1
         )
+
+    def test_pdf_publish_retries_directory_flush_before_record_write(self):
+        raw = b"%PDF-1.4\nflush test"
+        flush = recovery.sync_dir
+        folder = store.ROOT / "attachments"
+
+        def fail_attachment_flush(path):
+            if path == folder:
+                raise OSError("attachment directory flush failed")
+            flush(path)
+
+        with patch.object(recovery, "sync_dir", side_effect=fail_attachment_flush):
+            for _ in range(2):
+                with self.assertRaisesRegex(
+                    OSError, "attachment directory flush failed"
+                ):
+                    self.attachment(self.paper["id"], raw)
+                self.assertEqual(main.state()["attachments"], [])
+        attachment = self.attachment(self.paper["id"], raw)
+        self.assertEqual((folder / attachment["digest"]).read_bytes(), raw)
 
     def attachment(self, paper, content):
         digest = transfer.put_blob(content)

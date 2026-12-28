@@ -116,12 +116,15 @@ def put_blob(content):
     if folder.is_symlink():
         raise ValueError("Invalid PDF location")
     folder.mkdir(exist_ok=True)
+    recovery.sync_dir(store.ROOT)
     path = folder / digest
     recovery.validate_pdf(content, digest)
     if not path.exists():
         recovery.write_file(path, content)
     else:
         recovery.read_pdf(store.ROOT, digest)
+        # A previous attempt may have published the name before its flush failed.
+        recovery.sync_dir(folder)
     return digest
 
 
@@ -161,6 +164,7 @@ def restore(db, payload, apply):
         point = recovery.capture(db, store.ROOT)
         folder = store.ROOT / "backups"
         folder.mkdir(exist_ok=True)
+        recovery.sync_dir(store.ROOT)
         recovery.write_file(
             folder / f"pre-restore-{uuid4().hex}.json",
             (point / "portable.json").read_bytes(),

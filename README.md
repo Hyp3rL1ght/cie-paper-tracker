@@ -2,7 +2,40 @@
 
 A single-user, offline study journal for Cambridge International AS and A-level past papers. The six pages cover the dashboard, paper library, marking, topics, analytics and settings. All study records and PDFs stay on your machine.
 
-Development is desktop-first. See the [desktop roadmap and proposed native startup plan](docs/desktop-roadmap.md). Android is paused at Stage 8.3. See the [Android resumption instructions](docs/android-roadmap.md#resuming-android).
+Development is desktop-first. See the [desktop roadmap and progress record](docs/desktop-roadmap.md). Android is paused at Stage 8.3. See the [Android resumption instructions](docs/android-roadmap.md#resuming-android).
+
+## Start directly on this machine
+
+Install Python 3.13 or 3.14 with SQLite and Node.js 22.18 or newer with npm. Clone the repository and use a revision containing the desktop launch scripts.
+
+```sh
+git clone https://github.com/Hyp3rL1ght/cie-paper-tracker.git
+cd cie-paper-tracker
+```
+
+Setup needs access to the Python and npm package registries. After setup, the tracker runs offline without Node.js.
+
+**Windows**
+
+```powershell
+py -3 desktop.py setup
+.\start.cmd
+```
+
+If `py -3` selects a newer Python, use `py -3.14 desktop.py setup` (or `py -3.13`).
+
+**macOS and Linux**
+
+```sh
+python3 desktop.py setup
+./start.sh
+```
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080) after startup. Stop with **Ctrl+C** in the launch terminal. To restart, run only the launch command. If the tracker is already running, reuse its browser tab. If another service owns port 8080, stop that service or launch with `--port 8082` and open the URL printed by the launcher.
+
+The launcher binds only to loopback. Records and PDFs live in `data/` by default. Set `TRACKER_DATA` before launch to choose another workspace. Relative paths resolve from the checkout. On Windows, use a writable local NTFS directory for the workspace. Attachment publishing and recovery require directory flushes, so an unsupported filesystem or insufficient permissions can cause these writes to fail.
+
+To update, export a [full backup](#back-up-and-restore), stop the server, update the checkout, run setup again and launch. An older database in a protected live path requires a disposable copy for migration. Keep the original workspace and attachments together, copy them to a separate directory, then launch with `TRACKER_DATA` pointing at the copy. Docker remains available. To transfer between native and Docker workspaces, export a full backup from the source and restore it in the destination.
 
 ## Phase 7 · isolated pairing test
 
@@ -119,22 +152,6 @@ docker compose up --build -d tracker
 Open the Serve HTTPS URL on your phone while connected to the tailnet. Localhost stays available. Both addresses serve the same container, database and PDFs from the existing volume. With both settings empty, access defaults to localhost.
 
 Docker still publishes only on `127.0.0.1`. Use private Serve and restrict access to trusted devices or users in your tailnet policy. Everyone allowed to reach the Serve endpoint can read and edit the single workspace. Keep the local `.env` file out of version control. The repository already ignores it.
-
-## Start directly on this machine
-
-Use Python 3.13 or 3.14 with SQLite, and Node 22.18 or newer with npm. Run these commands from the repository root.
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-npm ci
-npm run build
-.venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8080
-```
-
-Open [localhost:8080](http://localhost:8080). Stop with **Ctrl+C** in the server terminal. To restart, run the final command again. To update, back up from Settings, stop the server, apply the application update, repeat the dependency installation and build commands, then restart.
-
-The native server stores records in `data/tracker.sqlite3` and attachments in `data/attachments/`. Set `TRACKER_DATA` before launch to use a different directory. The native installation and Compose volume have separate workspaces. To move between them, export a full backup from the first, stop it, start the second and restore the backup.
 
 ## Mark your first paper
 
