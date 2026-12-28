@@ -132,7 +132,7 @@ final class Delivery {
                 && Arrays.equals(raw, SyncContract.logical("push", e.getAsJsonObject("scope"), source, group))
                 && SyncContract.fingerprint(raw).equals(string(frozen, "fingerprint")), "Invalid frozen provenance");
             JsonArray expected = s.rows("SELECT json_set(json_remove(o.doc,'$.transaction','$.revision','$.base',"
-                + "'$.state','$.retries'),'$.baseRevision',d.effective_base) FROM sync_outbox o"
+                + "'$.state','$.retries','$.pdfReviewed'),'$.baseRevision',d.effective_base) FROM sync_outbox o"
                 + " JOIN sync_delivery d USING(operation)"
                 + " WHERE json_extract(o.doc,'$.transaction')=? ORDER BY o.rowid", transaction);
             check(s.one("SELECT 1 FROM sync_delivery d JOIN sync_outbox o USING(operation)"

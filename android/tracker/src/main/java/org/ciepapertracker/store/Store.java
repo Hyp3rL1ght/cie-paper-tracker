@@ -232,6 +232,10 @@ final class Store implements AutoCloseable {
     }
     // Caller owns the transaction. The ordered pending log also serves as local history.
     boolean change(String t, String id, JsonObject next, String group, String op) {
+        return change(t, id, next, group, op, false);
+    }
+    boolean change(String t, String id, JsonObject next, String group, String op, boolean pdfReviewed) {
+        check(!pdfReviewed || t.equals("attachments") && next == null, "Invalid PDF review");
         SyncConflicts.requireEditable(this, t, id);
         JsonObject old = doc(t, uuid(id)), prior = meta(t, id);
         if (next != null) {
@@ -269,12 +273,16 @@ final class Store implements AutoCloseable {
         entry.add("dependencies", JSON.toJsonTree(deps));
         entry.addProperty("state", "pending");
         entry.addProperty("retries", 0);
+        if (pdfReviewed) entry.addProperty("pdfReviewed", true);
         sql("INSERT INTO sync_outbox VALUES(?,?)", op, JSON.toJson(entry));
         Delivery.pending(this, op, entry.get("baseRevision").getAsString());
         checkpoint.run();
         return true;
     }
     JsonObject impact(String id, String group) {
+        return impact(id, group, false);
+    }
+    JsonObject impact(String id, String group, boolean pdfReviewed) {
         check(doc("papers", id) != null, "Paper missing");
         JsonObject impact = new JsonObject();
         StringBuilder token = new StringBuilder(activation()).append(id).append(revision("papers", id));
@@ -300,7 +308,7 @@ final class Store implements AutoCloseable {
                     }
                 }
                 if (group != null)
-                    change(t, child, null, group, uid());
+                    change(t, child, null, group, uid(), pdfReviewed && t.equals("attachments"));
             }
         }
         impact.addProperty("completed", done);

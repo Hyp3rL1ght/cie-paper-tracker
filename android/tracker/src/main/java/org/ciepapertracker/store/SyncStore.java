@@ -9,12 +9,16 @@ import static org.ciepapertracker.store.Domain.*;
 
 /** Durable outgoing custody. No transaction in this class spans a network request. */
 final class SyncStore {
-    private static final int MAX_BYTES = 16 * 1024 * 1024;
+    static final int MAX_BYTES = 16 * 1024 * 1024;
     private static final int MAX_OPERATIONS = 50_000;
     private final Tracker tracker;
     private final SyncRunner run;
     private final JsonObject scope;
     private final String source;
+
+    static final class TransferLimit extends IOException {
+        TransferLimit() { super("Atomic group exceeds the transfer limit. Export recovery."); }
+    }
 
     record Frozen(String transaction, String logical, String fingerprint) {
         JsonObject payload() throws IOException {
@@ -84,18 +88,23 @@ final class SyncStore {
                 + " FROM sync_outbox o JOIN sync_delivery d USING(operation)"
                 + " WHERE json_extract(o.doc,'$.transaction')=? ORDER BY o.rowid", transaction);
             check(!group.isEmpty(), "Missing operation group");
-            check(group.size() <= MAX_OPERATIONS, "Group exceeds the transfer limit.");
+            if (group.size() > MAX_OPERATIONS) throw new TransferLimit();
             JsonArray operations = new JsonArray();
             Map<String, Long> bases = new LinkedHashMap<>();
+            Map<String, JsonArray> paperMembers = new LinkedHashMap<>(), paperFiles = new HashMap<>();
+            for (JsonElement row : group) {
+                JsonObject entry = row.getAsJsonObject().getAsJsonObject("entry");
+                if (string(entry, "table").equals("papers") && string(entry, "action").equals("delete"))
+                    paperMembers.put(string(entry, "id"), new JsonArray());
+            }
             for (JsonElement row : group) {
                 JsonObject pair = row.getAsJsonObject();
                 JsonObject op = pair.getAsJsonObject("entry");
                 String id = string(op, "operation"), table = string(op, "table");
                 if (!string(pair, "state").equals("pending"))
                     return null;
-                // Reviewed cascades are admitted separately, when their review can be frozen too.
-                if (table.equals("attachments") || table.equals("papers") && string(op, "action").equals("delete"))
-                    return null;
+                JsonElement baseDocument = op.get("base");
+                boolean deleting = string(op, "action").equals("delete");
                 long base = SyncContract.counter(op.get("baseRevision"));
                 if (!missing(op, "predecessor")) {
                     JsonObject receipt = acknowledged(s, string(op, "predecessor"));
@@ -104,13 +113,34 @@ final class SyncStore {
                     check(op.get("table").equals(receipt.get("table"))
                         && op.get("id").equals(receipt.get("id")), "Predecessor identity mismatch");
                     base = SyncContract.counter(receipt.get("revision"));
+                    baseDocument = receipt.get("document");
                 }
                 for (JsonElement dependency : op.getAsJsonArray("dependencies"))
                     if (!bases.containsKey(dependency.getAsString())
                         && acknowledged(s, dependency.getAsString()) == null)
                         return null;
+                if (deleting && !paperMembers.isEmpty()) {
+                    String paper = table.equals("papers") ? string(op, "id")
+                        : baseDocument.isJsonObject() && "papers".equals(parent(table))
+                            ? string(baseDocument.getAsJsonObject(), "paper") : null;
+                    if (paperMembers.containsKey(paper)) {
+                        if (base == 0 || baseDocument.isJsonNull()) return null;
+                        JsonObject member = new JsonObject();
+                        member.addProperty("table", table);
+                        member.add("id", op.get("id"));
+                        member.addProperty("revision", base);
+                        paperMembers.get(paper).add(member);
+                        if (table.equals("attachments")) {
+                            if (!op.has("pdfReviewed") || !op.get("pdfReviewed").getAsBoolean()) return null;
+                            JsonObject attachment = member.deepCopy();
+                            attachment.remove("table");
+                            attachment.add("digest", baseDocument.getAsJsonObject().get("digest"));
+                            paperFiles.computeIfAbsent(paper, ignored -> new JsonArray()).add(attachment);
+                        }
+                    } else if (table.equals("attachments")) return null;
+                } else if (table.equals("attachments")) return null;
                 op.addProperty("baseRevision", base);
-                for (String field : List.of("transaction", "revision", "base", "state", "retries"))
+                for (String field : List.of("transaction", "revision", "base", "state", "retries", "pdfReviewed"))
                     op.remove(field);
                 operations.add(op);
                 bases.put(id, base);
@@ -118,9 +148,19 @@ final class SyncStore {
             JsonObject payload = new JsonObject();
             payload.addProperty("transaction", transaction);
             payload.add("operations", operations);
-            payload.add("review", JsonNull.INSTANCE);
+            JsonArray papers = new JsonArray();
+            for (var paper : paperMembers.entrySet()) {
+                JsonObject review = new JsonObject();
+                review.addProperty("paper", paper.getKey());
+                review.add("members", paper.getValue());
+                review.add("attachments", paperFiles.get(paper.getKey()));
+                papers.add(review);
+            }
+            JsonObject review = new JsonObject();
+            review.add("papers", papers);
+            payload.add("review", papers.isEmpty() ? JsonNull.INSTANCE : review);
             byte[] bytes = SyncContract.logical("push", scope, source, payload);
-            check(bytes.length <= MAX_BYTES, "Group exceeds the transfer limit.");
+            if (bytes.length > MAX_BYTES) throw new TransferLimit();
             Frozen frozen = new Frozen(transaction, new String(bytes, StandardCharsets.UTF_8),
                 SyncContract.fingerprint(bytes));
             s.sql("INSERT INTO sync_frozen VALUES(?,?,?)", transaction, frozen.logical(), frozen.fingerprint());
@@ -204,6 +244,150 @@ final class SyncStore {
         });
     }
 
+    void reject(Frozen frozen, JsonObject outcome) throws IOException {
+        transact(s -> {
+            check(frozen.logical().equals(s.one("SELECT logical FROM sync_frozen WHERE tx=?", frozen.transaction()))
+                && frozen.transaction().equals(string(outcome, "transaction"))
+                && (frozen.fingerprint().equals(outcome.has("fingerprint") ? string(outcome, "fingerprint") : null)
+                    || !outcome.has("fingerprint") && string(outcome, "status").equals("invalid")),
+                "Rejected proposal identity mismatch");
+            switch (string(outcome, "status")) {
+                case "conflict" -> {
+                    String conflict = uuid(string(outcome, "conflict"));
+                    check(SyncContract.counter(outcome.get("version")) > 0, "Invalid conflict version");
+                    SyncConflicts.outgoing(s, scope, source, conflict, frozen.payload(), outcome, false);
+                }
+                case "invalid" -> s.sql("UPDATE sync_delivery SET state='blocked',error='Laptop rejected the proposal'"
+                    + " WHERE state='frozen' AND operation IN"
+                    + " (SELECT operation FROM sync_outbox WHERE json_extract(doc,'$.transaction')=?)", frozen.transaction());
+                default -> throw new IllegalArgumentException("Unexpected rejection");
+            }
+            s.sql("DELETE FROM sync_frozen WHERE tx=?", frozen.transaction());
+            changed(s);
+            return null;
+        });
+    }
+
+    boolean reconcile(JsonObject envelope, long cursor) throws IOException {
+        return transact(s -> {
+            String id = uuid(string(envelope, "id"));
+            JsonObject decision = envelope.getAsJsonObject("decision");
+            long required = SyncContract.counter(decision.get("cursor"));
+            check(cursor == Long.parseLong(s.one("SELECT applied_cursor FROM sync_state")),
+                "Decision cursor changed");
+            if (required > cursor) return false;
+            String resolution = uuid(string(decision, "resolution")), choice = string(decision, "choice");
+            check(Set.of("keep-laptop", "keep-phone", "keep-both", "defer").contains(choice), "Unknown decision");
+            JsonObject conflict = parse(s.one("SELECT doc FROM sync_conflicts WHERE id=?", id));
+            if (!missing(conflict, "decision") && resolution.equals(string(conflict.getAsJsonObject("decision"), "resolution")))
+                check(decision.equals(conflict.get("decision")), "Decision replay changed");
+            if (conflict.has("reconciled")) return true;
+            long reviewed = SyncContract.counter(decision.get("reviewedVersion"));
+            check(reviewed == SyncContract.counter(conflict.get("version"))
+                && SyncContract.counter(envelope.get("version")) > reviewed
+                && decision.get("covered").equals(conflict.get("operations")), "Decision reviewed different work");
+            if (choice.equals("defer")) return false;
+
+            JsonArray records = conflict.getAsJsonObject("evidence").getAsJsonArray("records");
+            check(records != null && !records.isEmpty(), "Decision has no local record evidence");
+            Set<String> affected = new HashSet<>();
+            for (JsonElement record : records) {
+                JsonObject r = record.getAsJsonObject();
+                affected.add(string(r, "table") + "/" + string(r, "id"));
+            }
+            Set<String> seen = new HashSet<>();
+            for (JsonElement item : decision.getAsJsonArray("revisions")) {
+                JsonObject expected = item.getAsJsonObject();
+                String t = string(expected, "table"), key = uuid(string(expected, "id"));
+                String identity = t + "/" + key;
+                check(affected.contains(identity) && seen.add(identity), "Unexpected decision record");
+                long revision = SyncContract.counter(expected.get("revision"));
+                JsonObject remote = remoteVersion(s, t, key);
+                long actual = remote == null ? 0 : SyncContract.counter(remote.get("revision"));
+                bool(expected, "deleted", true);
+                check(actual >= revision && (actual != revision
+                    || expected.get("deleted").getAsBoolean() == (remote == null || missing(remote, "document"))),
+                    "Decision is inconsistent with applied history");
+            }
+            check(seen.equals(affected), "Decision does not cover the preserved records");
+            records = records.deepCopy();
+            if (conflict.has("overlayRecords")) {
+                records.addAll(conflict.getAsJsonArray("overlayRecords"));
+                for (JsonElement record : conflict.getAsJsonArray("overlayRecords")) {
+                    JsonObject r = record.getAsJsonObject();
+                    affected.add(string(r, "table") + "/" + string(r, "id"));
+                }
+            }
+            for (JsonElement operation : conflict.getAsJsonArray("operations")) {
+                String op = uuid(operation.getAsString());
+                check(s.one("SELECT 1 FROM sync_delivery WHERE operation=? AND state IN ('conflicted','resolved')"
+                    + " AND coalesce(json_extract(receipt,'$.seq'),0)<=?+0", op, Long.toString(cursor)) != null,
+                    "Decision covers unverified local history");
+                s.sql("UPDATE sync_delivery SET state='resolved',error=NULL WHERE operation=?", op);
+            }
+            conflict.add("decision", decision);
+            conflict.addProperty("reconciled", 1);
+            s.sql("UPDATE sync_conflicts SET doc=? WHERE id=?", JSON.toJson(conflict), id);
+
+            JsonArray successors = new JsonArray();
+            Set<String> preserve = new HashSet<>();
+            for (JsonElement item : s.rows("SELECT o.doc FROM sync_outbox o JOIN sync_delivery d USING(operation)"
+                     + " WHERE d.state NOT IN ('acknowledged','resolved') ORDER BY o.rowid")) {
+                JsonObject op = item.getAsJsonObject();
+                String t = string(op, "table"), key = string(op, "id");
+                if (affected.contains(t + "/" + key)) {
+                    preserve.add(t + "/" + key);
+                    if (!SyncConflicts.locked(s, t, key))
+                        successors.add(op);
+                }
+            }
+            if (!successors.isEmpty()) SyncConflicts.successors(s, scope, source, successors, decision);
+            for (int i = TABLES.length - 1; i >= 0; i--)
+                projectDecision(s, records, preserve, TABLES[i], true);
+            for (String table : TABLES)
+                projectDecision(s, records, preserve, table, false);
+            changed(s);
+            return true;
+        });
+    }
+
+    private static JsonObject remoteVersion(Store s, String table, String id) {
+        String raw = s.one("SELECT doc FROM sync_remote_records WHERE kind=? AND id=?", table, id);
+        return raw == null ? null : parse(raw);
+    }
+
+    private static void projectDecision(Store s, JsonArray records, Set<String> preserve, String table,
+            boolean deleting) {
+        for (JsonElement item : records) {
+            JsonObject r = item.getAsJsonObject();
+            String id = string(r, "id");
+            if (!table.equals(string(r, "table")) || preserve.contains(table + "/" + id)
+                || SyncConflicts.locked(s, table, id)) continue;
+            JsonObject version = remoteVersion(s, table, id);
+            JsonObject document = version == null || missing(version, "document") ? null : version.getAsJsonObject("document");
+            if (deleting != (document == null)) continue;
+            if (document == null)
+                s.sql("DELETE FROM " + table + " WHERE id=?", id);
+            else
+                s.sql("INSERT INTO " + table + "(id,doc) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET doc=excluded.doc",
+                    id, JSON.toJson(document));
+            s.record(table, id, Math.addExact(s.revision(table, id), 1), deleting, null);
+            JsonObject meta = s.meta(table, id);
+            meta.addProperty("baseRevision", version == null ? 0 : SyncContract.counter(version.get("revision")));
+            meta.add("base", document);
+            s.sql("UPDATE sync_records SET doc=? WHERE kind=? AND id=?", JSON.toJson(meta), table, id);
+        }
+    }
+
+    void finish() throws IOException {
+        transact(s -> {
+            s.sql("UPDATE sync_state SET last_success=?",
+                java.time.Instant.now().toString());
+            changed(s);
+            return null;
+        });
+    }
+
     long remaining() throws IOException {
         return transact(s -> Delivery.outstanding(s));
     }
@@ -230,11 +414,13 @@ final class SyncStore {
             JsonArray ops = payload.getAsJsonArray("operations"), receipts = outcome.getAsJsonArray("receipts");
             check(!ops.isEmpty() && ops.size() == receipts.size(), "Incomplete group receipt");
             long previousSequence = 0;
+            boolean normalized = false;
             for (int index = 0; index < ops.size(); index++) {
                 JsonObject op = ops.get(index).getAsJsonObject();
                 JsonObject receipt = receipts.get(index).getAsJsonObject();
-                op.addProperty("transaction", frozen.transaction());
-                Delivery.verifyReceipt(source, op, receipt);
+                JsonObject identified = op.deepCopy();
+                identified.addProperty("transaction", frozen.transaction());
+                Delivery.verifyReceipt(source, identified, receipt);
                 check(frozen.fingerprint().equals(string(receipt, "fingerprint")), "Receipt fingerprint mismatch");
                 long base = SyncContract.counter(op.get("baseRevision"));
                 long revision = SyncContract.counter(receipt.get("revision"));
@@ -245,13 +431,25 @@ final class SyncStore {
                     check(seq > previousSequence && revision == base + 1, "Invalid receipt order or revision");
                     previousSequence = seq;
                 }
-                // An ambiguous normalized receipt needs explicit conflict preservation.
-                // Until that path is wired, leave the entire original group frozen.
-                check(op.get("document").equals(receipt.get("document")),
-                    "Receipt differs from the frozen proposal. Recovery is preserved.");
+                check(receipt.get("document").isJsonNull() == string(op, "action").equals("delete"),
+                    "Receipt changes the operation action");
+                normalized |= !Arrays.equals(SyncContract.canonical(op.get("document")),
+                    SyncContract.canonical(receipt.get("document")));
+            }
+            if (normalized)
+                SyncConflicts.outgoing(s, scope, source, uid(), payload, outcome, true);
+            for (int index = 0; index < ops.size(); index++) {
+                JsonObject op = ops.get(index).getAsJsonObject(), receipt = receipts.get(index).getAsJsonObject();
+                long revision = SyncContract.counter(receipt.get("revision"));
                 String table = string(op, "table"), id = string(op, "id"), operation = string(op, "operation");
-                check("frozen".equals(s.one("SELECT state FROM sync_delivery WHERE operation=?", operation)),
-                    "Missing frozen operation");
+                String state = normalized ? "conflicted" : "frozen";
+                check(state.equals(s.one("SELECT state FROM sync_delivery WHERE operation=?", operation)),
+                    "Missing operation in the accepted group");
+                if (normalized) {
+                    s.sql("UPDATE sync_delivery SET receipt=?,error=NULL WHERE operation=?", JSON.toJson(receipt), operation);
+                    s.checkpoint.run();
+                    continue;
+                }
                 JsonObject meta = s.meta(table, id);
                 check(meta != null && SyncContract.counter(meta.get("baseRevision")) <= revision,
                     "Receipt would regress the acknowledged base");
@@ -312,7 +510,7 @@ final class SyncStore {
             && !entries.isEmpty() && entries.size() <= MAX_OPERATIONS, "Invalid remote group boundary");
         if (origin.equals(source)) {
             long expected = Long.parseLong(s.one("SELECT count(*) FROM sync_delivery"
-                + " WHERE state='acknowledged' AND json_extract(receipt,'$.transaction')=?"
+                + " WHERE receipt IS NOT NULL AND json_extract(receipt,'$.transaction')=?"
                 + " AND json_extract(receipt,'$.seq') IS NOT NULL", transaction));
             check(expected == entries.size(), "Incomplete remote echo group");
         }
@@ -360,7 +558,8 @@ final class SyncStore {
         JsonObject meta = s.meta(t, id);
         long base = meta == null ? 0 : SyncContract.counter(meta.get("baseRevision"));
         if (origin.equals(source)) {
-            JsonObject receipt = acknowledged(s, op);
+            String receiptRaw = s.one("SELECT receipt FROM sync_delivery WHERE operation=? AND receipt IS NOT NULL", op);
+            JsonObject receipt = receiptRaw == null ? null : parse(receiptRaw);
             check(receipt != null && transaction.equals(string(receipt, "transaction"))
                 && t.equals(string(receipt, "table")) && id.equals(string(receipt, "id"))
                 && revision == SyncContract.counter(receipt.get("revision"))
@@ -371,7 +570,9 @@ final class SyncStore {
             check(meta.get("base").equals(value), "Remote history contradicts acknowledged base");
         if (!visible && meta == null)
             s.record(t, id, 1, true, null);
-        if (visible && base < revision) {
+        boolean reviewedEcho = origin.equals(source) && "conflicted".equals(
+            s.one("SELECT state FROM sync_delivery WHERE operation=?", op));
+        if (visible && base < revision && !reviewedEcho) {
             if (s.one("SELECT 1 FROM sync_outbox o JOIN sync_delivery d USING(operation)"
                     + " WHERE json_extract(o.doc,'$.table')=? AND json_extract(o.doc,'$.id')=?"
                     + " AND d.state NOT IN ('acknowledged','resolved') LIMIT 1", t, id) != null)

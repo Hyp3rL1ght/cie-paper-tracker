@@ -26,6 +26,12 @@ public final class Bootstrap {
                 Long.parseLong(s.one("SELECT applied_cursor FROM sync_state")));
         }
     }
+    public static boolean ownsHistory(Tracker tracker) {
+        synchronized (tracker) {
+            return tracker.s.one("SELECT 1 FROM sync_state WHERE device=history_source") != null;
+        }
+    }
+
     static void install(Store s, JsonObject scope, long cursor, JsonArray rows) {
         uuid(string(scope, "dataset"));
         uuid(string(scope, "epoch"));

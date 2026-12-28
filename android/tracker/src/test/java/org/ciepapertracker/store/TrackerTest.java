@@ -751,7 +751,7 @@ public class TrackerTest {
             assertNull(store.freeze(string(opB, "transaction")));
 
             JsonObject altered = outcome.deepCopy();
-            altered.getAsJsonArray("receipts").get(0).getAsJsonObject().add("document", b);
+            altered.getAsJsonArray("receipts").get(0).getAsJsonObject().addProperty("fingerprint", "0".repeat(64));
             assertThrows(IllegalArgumentException.class, () -> store.accept(frozen, altered));
             db.s.checkpoint = () -> { throw new IllegalStateException("Injected commit interruption"); };
             assertThrows(IllegalStateException.class, () -> store.accept(frozen, outcome));
@@ -1087,6 +1087,192 @@ public class TrackerTest {
                 assertEquals(local, first("subjects"));
             }
         }
+    }
+
+    @Test
+    public void normalizedReceiptSurvivesRestartAndDecisionWaitsForEcho() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject old = first("subjects"), local = old.deepCopy(), canonical = old.deepCopy();
+        local.addProperty("name", "Offline  name");
+        canonical.addProperty("name", "Offline name");
+        db.execute(write("subjects", local, old), null);
+        String source = Bootstrap.state(db).device();
+        long anchor = rows.size(), boundary = anchor + 4;
+        JsonObject echo = remoteGroup(anchor, canonical);
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            SyncStore.Frozen frozen = store.freeze(store.readyCandidates().get(0));
+            JsonObject outcome = receipt(frozen, source, boundary);
+            JsonObject member = outcome.getAsJsonArray("receipts").get(0).getAsJsonObject();
+            member.add("document", canonical);
+            store.accept(frozen, outcome);
+            assertTrue(store.frozen().isEmpty());
+            echo.addProperty("source", source);
+            echo.addProperty("transaction", frozen.transaction());
+            echo.getAsJsonArray("entries").get(0).getAsJsonObject().add("operation", member.get("operation"));
+        }
+        reopen();
+        assertEquals(local, first("subjects"));
+        JsonObject archived = dump();
+        apply(preview("recovery", JSON.toJson(archived)));
+        assertRecoveryContents(archived);
+        JsonObject conflict = parse(db.s.one("SELECT doc FROM sync_conflicts"));
+        JsonObject response = decision(conflict, boundary, "subjects", string(old, "id"), 4);
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            assertFalse(store.reconcile(response, anchor));
+            assertTrue(store.pull(echo, boundary));
+            assertEquals(local, first("subjects"));
+            assertTrue(store.reconcile(response, boundary));
+            assertTrue(store.reconcile(response, boundary));
+        }
+        assertEquals(canonical, first("subjects"));
+        assertEquals("resolved", db.s.one("SELECT state FROM sync_delivery"));
+        assertFalse(SyncConflicts.locked(db.s, "subjects", string(old, "id")));
+        JsonObject backup = dump();
+        apply(preview("recovery", JSON.toJson(backup)));
+        assertRecoveryContents(backup);
+    }
+
+    @Test
+    public void keepLaptopWithoutJournalMutationKeepsUnreviewedSuccessor() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject old = first("subjects"), first = old.deepCopy(), successor = old.deepCopy();
+        first.addProperty("name", "Approved review candidate");
+        successor.addProperty("name", "Later draft");
+        db.execute(write("subjects", first, old), null);
+        String source = Bootstrap.state(db).device();
+        SyncStore.Frozen frozen;
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            frozen = store.freeze(store.readyCandidates().get(0));
+        }
+        db.execute(write("subjects", successor, first), null);
+        JsonObject outcome = new JsonObject();
+        outcome.addProperty("status", "conflict");
+        outcome.addProperty("conflict", uid());
+        outcome.addProperty("transaction", frozen.transaction());
+        outcome.addProperty("fingerprint", frozen.fingerprint());
+        outcome.addProperty("version", 1);
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            store.reject(frozen, outcome);
+            JsonObject archived = parse(db.s.one("SELECT doc FROM sync_conflicts"));
+            assertEquals(1, archived.getAsJsonArray("operations").size());
+            JsonObject decision = decision(archived, rows.size(), "subjects", string(old, "id"), 3);
+            assertTrue(store.reconcile(decision, rows.size()));
+            assertEquals(successor, first("subjects"));
+            assertEquals(rows.size(), store.cursor());
+            assertEquals(1, store.remaining());
+            assertEquals(1, store.conflictIds(true).size());
+        }
+        reopen();
+        JsonObject backup = dump();
+        apply(preview("recovery", JSON.toJson(backup)));
+        assertRecoveryContents(backup);
+    }
+
+    @Test
+    public void decisionGroupExtendsExistingLockWithoutChangingReportedEvidence() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        JsonObject old = first("subjects"), proposed = old.deepCopy(), laptop = old.deepCopy();
+        proposed.addProperty("name", "Pending");
+        laptop.addProperty("name", "Laptop");
+        db.execute(write("subjects", proposed, old), null);
+        String source = Bootstrap.state(db).device();
+        long first = rows.size() + 4, last = first + 5;
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            assertFalse(store.pull(remoteGroup(rows.size(), laptop), first));
+            JsonObject conflict = parse(db.s.one("SELECT doc FROM sync_conflicts"));
+            String id = string(conflict, "id");
+            JsonObject report = store.report(id);
+            JsonObject chosen = proposed.deepCopy();
+            chosen.addProperty("name", "Reviewed choice");
+            JsonObject decisionGroup = remoteGroup(first, chosen);
+            JsonArray entries = decisionGroup.getAsJsonArray("entries");
+            entries.get(0).getAsJsonObject().addProperty("revision", 5);
+            JsonObject extra = new JsonObject();
+            extra.addProperty("id", uid());
+            extra.addProperty("name", "Other member of resolution");
+            extra.addProperty("code", "9997");
+            JsonObject created = entries.get(0).getAsJsonObject().deepCopy();
+            created.addProperty("operation", uid());
+            created.add("id", extra.get("id"));
+            created.addProperty("action", "create");
+            created.addProperty("revision", 1);
+            created.addProperty("sequence", last);
+            created.add("document", extra);
+            entries.add(created);
+            decisionGroup.addProperty("next", last);
+            assertFalse(store.pull(decisionGroup, last));
+            assertEquals(java.util.List.of(id), store.conflictIds(false));
+            assertEquals(report, store.report(id));
+            assertNull(db.s.doc("subjects", string(extra, "id")));
+            assertTrue(store.reconcile(decision(conflict, last, "subjects", string(old, "id"), 5), last));
+            assertEquals(chosen, first("subjects"));
+            assertEquals(extra, db.s.doc("subjects", string(extra, "id")));
+        }
+        JsonObject backup = dump();
+        apply(preview("recovery", JSON.toJson(backup)));
+        assertRecoveryContents(backup);
+    }
+
+    private static JsonObject decision(JsonObject conflict, long cursor, String table, String id, int revision) {
+        JsonObject expected = new JsonObject();
+        expected.addProperty("table", table);
+        expected.addProperty("id", id);
+        expected.addProperty("revision", revision);
+        expected.addProperty("deleted", false);
+        JsonArray revisions = new JsonArray();
+        revisions.add(expected);
+        JsonObject decision = new JsonObject();
+        decision.addProperty("resolution", uid());
+        decision.addProperty("choice", "keep-laptop");
+        decision.addProperty("cursor", cursor);
+        decision.add("reviewedVersion", conflict.get("version"));
+        decision.add("covered", conflict.get("operations"));
+        decision.add("revisions", revisions);
+        JsonObject envelope = new JsonObject();
+        envelope.add("id", conflict.get("id"));
+        envelope.addProperty("version", 2);
+        envelope.add("decision", decision);
+        return envelope;
+    }
+
+    @Test
+    public void cascadeRequiresSeparatePdfReviewAndFreezesExactDigest() throws Exception {
+        JsonArray rows = snapshot();
+        JsonObject scope = remoteScope();
+        Bootstrap.activate(db, Bootstrap.state(db), scope, rows.size(), rows);
+        String paper = string(first("papers"), "id");
+        JsonObject impact = db.s.impact(paper, null);
+        db.reviewedCascade(req("cascade", "id", paper, "revision", string(impact, "revision")),
+            SyncRunner.pickerTicket());
+        JsonObject backup = dump();
+        apply(preview("recovery", JSON.toJson(backup)));
+        assertRecoveryContents(backup);
+        String source = Bootstrap.state(db).device();
+        try (SyncRunner run = SyncRunner.acquire(db, db.s.activation())) {
+            SyncStore store = new SyncStore(db, run, scope, source);
+            SyncStore.Frozen frozen = store.freeze(store.readyCandidates().get(0));
+            JsonObject payload = frozen.payload();
+            JsonArray operations = payload.getAsJsonArray("operations");
+            JsonObject reviewed = payload.getAsJsonObject("review").getAsJsonArray("papers").get(0).getAsJsonObject();
+            assertEquals(operations.size(), reviewed.getAsJsonArray("members").size());
+            assertEquals("papers", string(operations.get(operations.size()-1).getAsJsonObject(), "table"));
+            JsonObject file = reviewed.getAsJsonArray("attachments").get(0).getAsJsonObject();
+            assertEquals("a".repeat(64), string(file, "digest"));
+            assertEquals(3, file.get("revision").getAsInt());
+            assertFalse(operations.get(0).getAsJsonObject().has("pdfReviewed"));
+        }
+        reopen();
     }
 
     private static JsonObject status(JsonObject scope, String device, String registration, long cursor) {

@@ -244,3 +244,32 @@ test("pairing transport stays scoped to the test build", () => {
   assert.doesNotMatch(source,/setHostnameVerifier|setSSLSocketFactory|\/push|\/changes|\/ack/);
   assert.match(readFileSync(java+"Vault.java","utf8"),/AndroidKeyStore/);
 });
+
+test("loading, resuming and saving never start a manual exchange", async () => {
+  globalThis.window = new EventTarget();
+  const pairing = [];
+  const svc = createAndroidServices({
+    run: async (r) => r.action === "load" ? snapshot() : {
+      ...snapshot(2), item: r.item, revision: 2, changed: true,
+    },
+    addListener: async () => ({ remove() {} }),
+  }, () => {}, {
+    run: async (r) => {
+      assert.equal(r.activation, "original");
+      pairing.push(r.action);
+      return {};
+    },
+  });
+  const previous = (await svc.tracker.loadState()).attempts[2];
+  const changes = [];
+  const unsubscribe = svc.tracker.subscribe(c => changes.push(c));
+  window.dispatchEvent(new Event("trackerResume"));
+  await svc.tracker.saveRecord("attempts", { ...previous, earned: 1 }, previous);
+  await svc.pairing({ action: "inspect" });
+  assert.deepEqual(pairing, ["inspect"]);
+  assert.ok(changes.some(c => c.type === "refresh"));
+  await svc.pairing({ action: "sync" });
+  await svc.pairing({ action: "cancel-sync" });
+  assert.deepEqual(pairing, ["inspect", "sync", "cancel-sync"]);
+  unsubscribe();
+});

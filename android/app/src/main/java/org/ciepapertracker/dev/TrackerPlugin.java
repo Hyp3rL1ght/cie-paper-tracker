@@ -1,6 +1,7 @@
 package org.ciepapertracker.dev;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.activity.result.ActivityResult;
@@ -9,6 +10,7 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.google.gson.*;
 import java.io.*;
+import java.util.Set;
 import java.util.concurrent.*;
 import org.ciepapertracker.store.Tracker;
 import org.ciepapertracker.store.SyncRunner;
@@ -18,18 +20,22 @@ public class TrackerPlugin extends Plugin {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private Tracker tracker;
 
+    public static void afterSaves(Runnable task) {
+        WORKER.execute(task);
+    }
+
     @PluginMethod
     public void run(PluginCall call) {
         String action = call.getString("action", "");
-        if (action.equals("preview") || action.equals("export")) {
-            if (action.equals("preview")) {
-                try {
-                    call.getData().put("pickerTicket", SyncRunner.pickerTicket());
-                } catch (IllegalArgumentException busy) {
-                    call.reject(busy.getMessage());
-                    return;
-                }
+        if (!Set.of("load", "points", "cancel", "impact", "export").contains(action)) {
+            try {
+                call.getData().put("pickerTicket", SyncRunner.pickerTicket());
+            } catch (IllegalArgumentException busy) {
+                call.reject(busy.getMessage());
+                return;
             }
+        }
+        if (action.equals("preview") || action.equals("export")) {
             boolean save = action.equals("export");
             Intent intent = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -59,6 +65,10 @@ public class TrackerPlugin extends Plugin {
         execute(call, uri);
     }
     private void execute(PluginCall call, Uri uri) {
+        execute(call, uri, false);
+    }
+
+    private void execute(PluginCall call, Uri uri, boolean reviewed) {
         WORKER.execute(() -> {
             try {
                 if (tracker == null)
@@ -73,13 +83,32 @@ public class TrackerPlugin extends Plugin {
                     return;
                 }
                 JsonObject request = JsonParser.parseString(call.getData().toString()).getAsJsonObject();
+                Long ticket = request.has("pickerTicket") && !Set.of("load", "points", "cancel", "impact")
+                    .contains(action) ? request.get("pickerTicket").getAsLong() : null;
+                if (action.equals("cascade") && !reviewed) {
+                    JsonObject check = request.deepCopy();
+                    check.addProperty("action", "impact");
+                    JsonObject impact = tracker.execute(check, null, ticket).getAsJsonObject("impact");
+                    if (impact.get("attachments").getAsInt() > 0) {
+                        getActivity().runOnUiThread(() -> new AlertDialog.Builder(getActivity())
+                            .setTitle("Confirm PDF removal")
+                            .setMessage("Sync removes these PDFs from the tracker and retains recoverable copies on the laptop.")
+                            .setPositiveButton("Remove PDFs", (dialog, item) -> execute(call, null, true))
+                            .setNegativeButton("Cancel", (dialog, item) -> call.reject("Deletion cancelled"))
+                            .setOnCancelListener(dialog -> call.reject("Deletion cancelled"))
+                            .show());
+                        return;
+                    }
+                }
                 JsonObject result;
                 if (uri != null)
                     try (InputStream stream = getContext().getContentResolver().openInputStream(uri)) {
                         result = tracker.select(request, stream, request.get("pickerTicket").getAsLong());
                     }
+                else if (reviewed)
+                    result = tracker.reviewedCascade(request, ticket);
                 else
-                    result = tracker.execute(request, null);
+                    result = tracker.execute(request, null, ticket);
                 call.resolve(new JSObject(result.toString()));
                 if (result.get("changed").getAsBoolean()) {
                     result.remove("item");

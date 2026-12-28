@@ -18,6 +18,76 @@ public final class PairingPlugin extends Plugin {
     private JsonObject approval, header;
     private JsonArray rows;
     private Bootstrap.State original;
+    private long previewTicket;
+    private static final class Job {
+        final String activation;
+        boolean cancelled;
+        SyncRunner run;
+        Job(String activation) { this.activation = activation; }
+    }
+    private Job job;
+    private volatile boolean destroyed;
+
+    private void stop(String activation) {
+        SyncRunner run;
+        synchronized (this) {
+            if (job == null || activation != null && !activation.equals(job.activation)) return;
+            job.cancelled = true;
+            run = job.run;
+        }
+        if (run != null) run.close();
+    }
+
+    private void start(PluginCall call) {
+        Job submitted;
+        synchronized (this) {
+            String activation = call.getString("activation");
+            if (activation == null || job != null || destroyed) {
+                call.reject("An exchange is already active or the workspace changed.");
+                return;
+            }
+            submitted = new Job(activation);
+            job = submitted;
+        }
+        TrackerPlugin.afterSaves(() -> {
+            try {
+                worker.execute(() -> sync(call, submitted));
+            } catch (RejectedExecutionException closed) {
+                synchronized (this) { if (job == submitted) job = null; }
+            }
+        });
+    }
+
+    private void sync(PluginCall call, Job submitted) {
+        File root = getContext().getNoBackupFilesDir();
+        try (Tracker tracker = new Tracker(root)) {
+            Bootstrap.State state = Bootstrap.state(tracker);
+            require(submitted.activation.equals(state.activation()) && state.scope() != null);
+            SyncRunner run = SyncRunner.acquire(tracker, submitted.activation);
+            try (run) {
+                synchronized (this) {
+                    require(!submitted.cancelled && !destroyed);
+                    submitted.run = run;
+                }
+                JsonObject auth = new Vault(root).read(submitted.activation);
+                checkScope(auth.getAsJsonObject("scope"), state);
+                require(state.device().equals(text(auth, "device")));
+                JsonObject summary = run.exchange(tracker, state.scope(), state.device(), text(auth, "registration"),
+                    (path, body) -> Transport.incremental(run, path, body, text(auth, "token")));
+                summary.addProperty("message", summary.get("complete").getAsBoolean()
+                    ? "Sync complete."
+                    : "Sync saved. Pending: " + summary.get("pending") + ", conflicts: " + summary.get("conflicts") + ".");
+                call.resolve(new JSObject(summary.toString()));
+            }
+        } catch (Transport.Failure failure) {
+            call.reject(failure.getMessage());
+        } catch (Exception failure) {
+            call.reject("Sync stopped. Local work is preserved. Check the connection or reauthenticate and retry.");
+        } finally {
+            synchronized (this) { if (job == submitted) job = null; }
+            if (!destroyed) getBridge().triggerWindowJSEvent("trackerResume");
+        }
+    }
     private static String text(JsonObject obj, String key) {
         return obj.get(key).getAsString();
     }
@@ -35,15 +105,29 @@ public final class PairingPlugin extends Plugin {
         rows = null;
         header = null;
         original = null;
+        previewTicket = -1;
     }
     @Override
     protected void handleOnDestroy() {
+        destroyed = true;
+        stop(null);
         session.incrementAndGet();
         worker.shutdownNow();
     }
     @PluginMethod
     public void run(PluginCall call) {
         String action = call.getString("action", "");
+        if (action.equals("sync")) {
+            start(call);
+            return;
+        }
+        if (action.equals("cancel-sync")) {
+            stop(call.getString("activation", ""));
+            call.resolve();
+            return;
+        }
+        if (action.equals("unpair") || action.equals("begin"))
+            stop(call.getString("activation", ""));
         if (action.equals("cancel") || action.equals("unpair"))
             session.incrementAndGet();
         int id = session.get();
@@ -121,7 +205,7 @@ public final class PairingPlugin extends Plugin {
             switch (action) {
                 case "inspect" -> {
                     clear();
-                    boolean eligible = state.scope() != null || state.fresh();
+                    boolean eligible = Bootstrap.ownsHistory(tracker) && (state.scope() != null || state.fresh());
                     out.put("eligible", eligible);
                     String message = eligible
                         ? "Disconnected"
@@ -143,11 +227,15 @@ public final class PairingPlugin extends Plugin {
                 case "cancel" -> clear();
                 case "unpair" -> {
                     clear();
-                    vault.erase();
+                    long ticket = SyncRunner.pickerTicket();
+                    SyncRunner.credentialWrite(ticket, () -> {
+                        require(state.activation().equals(Bootstrap.state(tracker).activation()) && !destroyed);
+                        vault.erase();
+                    });
                 }
                 case "begin" -> {
                     clear();
-                    require(state.fresh() || state.scope() != null);
+                    require(Bootstrap.ownsHistory(tracker) && (state.fresh() || state.scope() != null));
                     require(code.matches("[0-9A-HJKMNP-TV-Z]{8}"));
                     JsonObject body = new JsonObject();
                     String nonce = UUID.randomUUID().toString();
@@ -177,11 +265,15 @@ public final class PairingPlugin extends Plugin {
                 case "confirm" -> {
                     require(state.equals(original) && approval != null
                         && text(approval, "match").equals(call.getString("match")));
+                    long ticket = SyncRunner.pickerTicket();
                     JsonObject auth = Transport.send("pair", approval, null, null);
                     require(session.get() == id && auth.get("scope").equals(approval.get("scope"))
                         && state.device().equals(text(auth, "device")));
                     require(state.equals(Bootstrap.state(tracker)));
-                    vault.save(state.activation(), auth);
+                    SyncRunner.credentialWrite(ticket, () -> {
+                        require(session.get() == id && !destroyed && state.equals(Bootstrap.state(tracker)));
+                        vault.save(state.activation(), auth);
+                    });
                     clear();
                     try {
                         verify(Transport.send("status", null, text(auth, "token"), null), auth, state);
@@ -190,6 +282,7 @@ public final class PairingPlugin extends Plugin {
                     }
                 }
                 case "check", "preview", "activate" -> {
+                    long ticket = SyncRunner.pickerTicket();
                     JsonObject auth = vault.read(state.activation());
                     String token = text(auth, "token");
                     JsonObject status = Transport.send("status", null, token, null);
@@ -198,20 +291,24 @@ public final class PairingPlugin extends Plugin {
                         clear();
                         require(state.fresh());
                         original = state;
+                        previewTicket = ticket;
                         download(root, state, auth, id, out);
                     } else if (action.equals("activate")) {
                         require(
                             state.equals(original) && header != null && rows != null && session.get() == id);
                         verify(header, auth, state);
                         require(header.get("cursor").getAsLong() <= status.get("cursor").getAsLong());
-                        String activation = Bootstrap.activate(
-                            tracker, state, stateScope(header), header.get("cursor").getAsLong(), rows);
+                        SyncRunner.credentialWrite(previewTicket, () -> {
+                            require(session.get() == id && !destroyed);
+                            String activation = Bootstrap.activate(
+                                tracker, state, stateScope(header), header.get("cursor").getAsLong(), rows);
+                            try {
+                                vault.save(activation, auth);
+                            } catch (Exception lost) {
+                                out.put("credentialLost", true);
+                            }
+                        });
                         clear();
-                        try {
-                            vault.save(activation, auth);
-                        } catch (Exception lost) {
-                            out.put("credentialLost", true);
-                        }
                         out.put("replaced", true);
                     }
                 }

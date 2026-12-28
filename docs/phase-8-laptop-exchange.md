@@ -30,6 +30,12 @@ Push returns `outcomes` in processing order. Accepted groups return `transaction
 
 An ordinary push batch fits 100 operations and 1 MiB. An exceptional group or report is sent alone. The absolute body and exchange response ceiling is 16 MiB, with at most 50,000 operations per atomic group. Ordinary pull aims for 1 MiB and may return one larger complete group within the exceptional ceilings. Request and response limits include envelopes. A response size failure rolls back the current push batch. An oversized journal group returns 413 when it is first in the requested range, leaving the last safe cursor usable. Listener body reads have an initial 60-second absolute timeout.
 
+### Decision envelope consumed by Android
+
+The ACK entry's outer `id` identifies the conflict. The outer `version` advances after review. A decision includes `resolution` (UUID), `choice` (`keep-laptop`, `keep-phone`, `keep-both` or `defer`), `reviewedVersion`, `covered` (the reviewed operation UUIDs in report order), `cursor`, and `revisions`. The revision set contains `{table, id, revision, deleted}` for each reviewed record. Use revision zero with `deleted: true` for a phone-only identity absent from laptop history. The phone waits for the required cursor, checks the covered operations and revision evidence, then applies the durable remote projection. Later local operations outside the decision remain reviewable. The fixture supplies this envelope directly. Authoring decisions and the laptop review routes belong to Stage 8.4.
+
+On a provisioned, paired Android build with an installed baseline, open **Settings → Device pairing → Sync now**. **Cancel sync** interrupts that manual exchange. Resume and local saves only reload or update local state. An accepted receipt cannot advance the download cursor. A PDF cascade requires the separate native confirmation and sends reference metadata only.
+
 ### Paper cascade review
 
 A reviewed group carries `review: {papers: [...]}`. Each entry has `paper, members, attachments`. Members list the paper itself and every current attempt, threshold and attachment as `{table, id, revision}`. The operation list includes a delete at that revision for each member, with children before the paper. Other record deletes use the operation's base revision and a null review. A group that includes attachments requires an explicit second confirmation using the exact array of `{id, revision, digest}` values. With no PDFs, the confirmation can be null or empty.

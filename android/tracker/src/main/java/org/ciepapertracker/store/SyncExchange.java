@@ -36,16 +36,24 @@ final class SyncExchange {
         try (run) {
             long through = status(store.cursor());
             for (SyncStore.Frozen frozen : store.frozen())
-                push(frozen);
+                sendReady(frozen);
             pull(through);
 
             for (String id : store.conflictIds(true)) {
                 JsonObject report = store.report(id);
-                store.reported(report, submission(null, report));
+                try {
+                    store.reported(report, submission(null, report));
+                } catch (SyncStore.TransferLimit oversized) {
+                    deferred++;
+                }
             }
             for (String tx : store.readyCandidates()) {
-                SyncStore.Frozen frozen = store.freeze(tx);
-                if (frozen != null) push(frozen);
+                try {
+                    SyncStore.Frozen frozen = store.freeze(tx);
+                    if (frozen != null) sendReady(frozen);
+                } catch (SyncStore.TransferLimit oversized) {
+                    deferred++;
+                }
             }
 
             pull(status(store.cursor()));
@@ -56,7 +64,10 @@ final class SyncExchange {
                 List<String> batch = conflicts.subList(start, Math.min(start + 100, conflicts.size()));
                 decision |= acknowledge(cursor, batch);
             }
-            return new Result(cursor, store.remaining(), conflicts.size(), decision, deferred);
+            long remaining = store.remaining();
+            int unresolved = store.conflictIds(false).size();
+            if (remaining == 0 && unresolved == 0 && deferred == 0) store.finish();
+            return new Result(cursor, remaining, unresolved, decision, deferred);
         }
     }
 
@@ -110,9 +121,16 @@ final class SyncExchange {
         if (report != null) reports.add(report);
         body.add("groups", groups);
         body.add("reports", reports);
+        if (SyncContract.canonical(body).length > SyncStore.MAX_BYTES)
+            throw new SyncStore.TransferLimit();
         JsonArray outcomes = request("push", body).getAsJsonArray("outcomes");
         check(outcomes.size() == 1, "Expected one push outcome");
         return outcomes.get(0).getAsJsonObject();
+    }
+
+    private void sendReady(SyncStore.Frozen frozen) throws Exception {
+        try { push(frozen); }
+        catch (SyncStore.TransferLimit oversized) { deferred++; }
     }
 
     private void push(SyncStore.Frozen frozen) throws Exception {
@@ -122,9 +140,11 @@ final class SyncExchange {
             store.accept(frozen, outcome);
         } else if (Set.of("dependency_missing", "invalid", "conflict").contains(status)
             && frozen.transaction().equals(string(outcome, "transaction"))
-            && frozen.fingerprint().equals(string(outcome, "fingerprint"))) {
+            && (outcome.has("fingerprint") && frozen.fingerprint().equals(string(outcome, "fingerprint"))
+                || !outcome.has("fingerprint") && status.equals("invalid"))) {
             // Retain the exact proposal and the latest diagnostic until review can reconcile it.
-            store.deferred(frozen, status);
+            if (status.equals("dependency_missing")) store.deferred(frozen, status);
+            else store.reject(frozen, outcome);
             deferred++;
         } else {
             throw new IOException("Unexpected push outcome. Frozen recovery is retained.");
@@ -150,7 +170,7 @@ final class SyncExchange {
                 check(!missing(item, "version")
                     && SyncContract.counter(item.getAsJsonObject("decision").get("cursor")) <= SyncContract.SAFE,
                     "Invalid resolution boundary");
-                decision = true;
+                decision |= !store.reconcile(item, cursor);
             }
         }
         return decision;

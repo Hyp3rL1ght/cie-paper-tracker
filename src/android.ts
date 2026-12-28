@@ -92,6 +92,7 @@ export function createAndroidServices(
   };
   return {
     pairing: pairing ? async request => {
+      await ready;
       check();
       const result = await pairing.run({...request, activation});
       check();

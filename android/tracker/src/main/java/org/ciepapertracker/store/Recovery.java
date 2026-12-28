@@ -116,7 +116,7 @@ final class Recovery {
             String raw = JSON.toJson(op);
             JsonObject d = missing(op, "document") ? null : op.getAsJsonObject("document");
             if (advanced) history(s, op, raw);
-            else check(s.change(string(op, "table"), string(op, "id"), d, group, operation)
+            else check(s.change(string(op, "table"), string(op, "id"), d, group, operation, pdfReviewed(op))
                     && raw.equals(s.one("SELECT doc FROM sync_outbox WHERE operation=?", operation)),
                 "Invalid pending history");
             digest.update(raw.getBytes(StandardCharsets.UTF_8));
@@ -137,7 +137,7 @@ final class Recovery {
         if (SyncContract.counter(state.get("appliedCursor")) != anchor) return true;
         for (JsonElement row : state.getAsJsonArray("delivery")) {
             JsonObject delivery = row.getAsJsonObject();
-            if (Set.of("acknowledged", "resolved").contains(string(delivery, "state"))) return true;
+            if (Set.of("acknowledged", "resolved").contains(string(delivery, "state")) || !missing(delivery, "receipt")) return true;
         }
         return false;
     }
@@ -167,8 +167,17 @@ final class Recovery {
             }
     }
 
+    private static boolean pdfReviewed(JsonObject op) {
+        if (!op.has("pdfReviewed")) return false;
+        bool(op, "pdfReviewed", true);
+        check(op.get("pdfReviewed").getAsBoolean() && string(op, "table").equals("attachments")
+            && string(op, "action").equals("delete"), "Invalid PDF review history");
+        return true;
+    }
+
     private static void history(Store s, JsonObject op, String raw) {
-        fields(op, "operation transaction table id revision action baseRevision base document predecessor dependencies state retries");
+        fields(op, "operation transaction table id revision action baseRevision base document predecessor dependencies state retries pdfReviewed");
+        pdfReviewed(op);
         String t = string(op, "table"), id = uuid(string(op, "id")), action = string(op, "action");
         if (!t.equals("attachments")) kind(t);
         check(Set.of("create", "update", "delete").contains(action)

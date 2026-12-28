@@ -7,11 +7,15 @@ export function Pairing({ run }: { run: NonNullable<Services["pairing"]> }) {
   const [info, setInfo] = useState<PairInfo>({});
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
     void run({ action: "inspect" }).then(setInfo, e => setMessage(e.message));
     return () => {
-      if (phone) void run({ action: "cancel" }).catch(() => {});
+      if (phone) {
+        void run({ action: "cancel" }).catch(() => {});
+        void run({ action: "cancel-sync" }).catch(() => {});
+      }
     };
   }, [phone, run]);
   useEffect(() => {
@@ -26,6 +30,7 @@ export function Pairing({ run }: { run: NonNullable<Services["pairing"]> }) {
   async function act(action: PairRequest["action"], prompt?: string) {
     if (busy || (prompt && !confirm(prompt))) return;
     setBusy(true);
+    setSyncing(action === "sync");
     setMessage("");
     try {
       const { match, candidate, registration } = info;
@@ -45,12 +50,13 @@ export function Pairing({ run }: { run: NonNullable<Services["pairing"]> }) {
       setMessage((e as Error).message);
     } finally {
       setBusy(false);
+      setSyncing(false);
     }
   }
   const button = (label: string, action: PairRequest["action"], prompt?: string) =>
     <button onClick={() => void act(action, prompt)}>{label}</button>;
   const digits = info.match?.replace(/^(....)/, "$1 ");
-  return <fieldset className="form" disabled={busy} style={{overflowWrap:"anywhere"}}>
+  return <><fieldset className="form" disabled={busy} style={{overflowWrap:"anywhere"}}>
     <p>DEV · {info.endpoint}</p>
     {info.dataset && <p>Dataset {info.dataset}</p>}
     {info.device && <p>Device {info.device}</p>}
@@ -68,6 +74,7 @@ export function Pairing({ run }: { run: NonNullable<Services["pairing"]> }) {
           : <>
             {info.eligible && button(info.dataset ? "Reauthenticate" : "Pair device", "begin")}
             {info.registered && button("Check connection", "check")}
+            {info.registered && !info.bootstrap && button("Sync now", "sync")}
             {info.bootstrap && button("Preview initial snapshot", "preview")}
             {button("Unpair locally", "unpair", "Remove local access? Records stay here. Revoke separately on the laptop.")}
           </>}
@@ -83,5 +90,8 @@ export function Pairing({ run }: { run: NonNullable<Services["pairing"]> }) {
       </>}
     </div>
     <p role="status">{busy ? "Working…" : message}</p>
-  </fieldset>;
+  </fieldset>
+    {syncing && <button onClick={() => void run({ action: "cancel-sync" })
+      .catch(e => setMessage((e as Error).message))}>Cancel sync</button>}
+  </>;
 }

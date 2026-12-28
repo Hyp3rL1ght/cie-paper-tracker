@@ -1,5 +1,6 @@
 package org.ciepapertracker.store;
 
+import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
@@ -33,6 +34,38 @@ public final class SyncRunner implements AutoCloseable {
                 GATE.unlock();
             }
         }
+    }
+
+    @FunctionalInterface
+    public interface Channel {
+        JsonObject send(String path, JsonObject body) throws Exception;
+    }
+
+    @FunctionalInterface
+    public interface CredentialWrite {
+        void execute() throws Exception;
+    }
+
+    public static void credentialWrite(long ticket, CredentialWrite write) throws Exception {
+        GATE.lock();
+        try {
+            checkPicker(ticket);
+            write.execute();
+        } finally {
+            GATE.unlock();
+        }
+    }
+
+    public JsonObject exchange(Tracker tracker, JsonObject scope, String device, String registration,
+            Channel channel) throws Exception {
+        SyncExchange.Result result = new SyncExchange(tracker, this, scope, device, registration, channel::send).exchange();
+        JsonObject summary = new JsonObject();
+        summary.addProperty("pending", result.remaining());
+        summary.addProperty("conflicts", result.unresolved());
+        summary.addProperty("cursor", result.cursor());
+        summary.addProperty("complete", result.remaining() == 0 && result.unresolved() == 0
+            && result.deferred() == 0 && !result.decisionNeedsReconciliation());
+        return summary;
     }
 
     static void idle() {

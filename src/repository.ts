@@ -78,10 +78,11 @@ export type PairInfo = {
   match?: string; registration?: string; code?: string; message?: string;
   eligible?: boolean; registered?: boolean; bootstrap?: boolean;
   preview?: string; replaced?: boolean; expires?: number;
+  pending?: number; conflicts?: number; complete?: boolean;
 };
 export type PairRequest = Pick<PairInfo, "match" | "registration" | "candidate"> & {
   action: "inspect" | "issue" | "cancel" | "approve" | "revoke" | "begin" |
-          "confirm" | "unpair" | "check" | "preview" | "activate";
+          "confirm" | "unpair" | "check" | "preview" | "activate" | "sync" | "cancel-sync";
 };
 export interface Services {
   pairing?: (request: PairRequest) => Promise<PairInfo>;

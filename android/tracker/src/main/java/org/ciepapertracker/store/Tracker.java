@@ -186,7 +186,14 @@ public final class Tracker implements AutoCloseable {
     public synchronized JsonObject execute(JsonObject request, String input) throws IOException {
         return execute(request, input, null);
     }
-    private JsonObject execute(JsonObject request, String input, Long ticket) throws IOException {
+    public synchronized JsonObject execute(JsonObject request, String input, Long ticket) throws IOException {
+        return execute(request, input, ticket, false);
+    }
+    public synchronized JsonObject reviewedCascade(JsonObject request, long ticket) throws IOException {
+        check(string(request, "action").equals("cascade"), "Expected reviewed cascade");
+        return execute(request, null, ticket, true);
+    }
+    private JsonObject execute(JsonObject request, String input, Long ticket, boolean pdfReviewed) throws IOException {
         SyncRunner.GATE.lock();
         try {
             String action = string(request, "action");
@@ -194,12 +201,12 @@ public final class Tracker implements AutoCloseable {
                 SyncRunner.checkPicker(ticket);
             if (!Set.of("load", "points", "cancel", "impact").contains(action))
                 SyncRunner.idle();
-            return transact(request, input);
+            return transact(request, input, pdfReviewed);
         } finally {
             SyncRunner.GATE.unlock();
         }
     }
-    private JsonObject transact(JsonObject request, String input) throws IOException {
+    private JsonObject transact(JsonObject request, String input, boolean pdfReviewed) throws IOException {
         s.touched.clear();
         s.sql("BEGIN IMMEDIATE");
         try {
@@ -236,7 +243,7 @@ public final class Tracker implements AutoCloseable {
                     String id = uuid(string(request, "id")), group = uid();
                     check(string(s.impact(id, null), "revision").equals(string(request, "revision")),
                         "Paper changed. Refresh counts.");
-                    s.impact(id, group);
+                    s.impact(id, group, pdfReviewed);
                     changed = s.change("papers", id, null, group, uid());
                 }
                 case "save", "delete" -> {
