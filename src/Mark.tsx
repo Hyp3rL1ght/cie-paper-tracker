@@ -403,13 +403,28 @@ function MarkForm({
                       />
                     </Field>
                   </div>
-                  <Field label="Mistake note">
-                    <input
-                      maxLength={4000}
-                      value={v.note}
-                      onChange={(e) => row(i, { note: e.target.value })}
-                    />
-                  </Field>
+                  {local ? (
+                    <Field label="Mistake note">
+                      <input
+                        maxLength={4000}
+                        value={v.note ?? ""}
+                        onChange={(e) => row(i, { note: e.target.value })}
+                      />
+                    </Field>
+                  ) : (
+                    <details className="questionNotes">
+                      <summary>{v.note?.trim() ? "Notes added" : "Notes"}</summary>
+                      <Field label="Notes">
+                        <textarea
+                          aria-label={`Notes for question ${v.label}`}
+                          rows={3}
+                          maxLength={4000}
+                          value={v.note ?? ""}
+                          onChange={(e) => row(i, { note: e.target.value })}
+                        />
+                      </Field>
+                    </details>
+                  )}
                 </div>
               ))}
               <datalist id="categories">

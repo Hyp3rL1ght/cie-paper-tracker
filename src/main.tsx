@@ -11,6 +11,7 @@ import {
   PencilLine,
   Layers3,
   ChartNoAxesColumnIncreasing,
+  NotebookPen,
   Settings as Cog,
   Menu,
   ChevronRight,
@@ -30,6 +31,7 @@ import { Overview } from "./Overview";
 import { Settings } from "./Catalog";
 import { Papers } from "./Papers";
 import { MarkPage } from "./Mark";
+import { ErrorLog } from "./ErrorLog";
 import "./style.css";
 
 const android = import.meta.env.MODE === "android";
@@ -47,6 +49,7 @@ const pages = [
   ["Mark paper", PencilLine],
   ["Topics", Layers3],
   ["Analytics", ChartNoAxesColumnIncreasing],
+  ...(!android ? [["Error Log", NotebookPen]] as const : []),
   ["Settings", Cog],
 ] as const;
 const nav = pages;
@@ -56,24 +59,28 @@ const descriptions: Record<string, string> = {
   "Mark paper": "Record marks and reflect on your practice.",
   Topics: "Review tagged questions and find your revision priorities.",
   Analytics: "Explore your results across papers and retakes.",
+  "Error Log": "Review your question notes by syllabus topic.",
   Settings: "Manage your syllabus, grading and local workspace.",
 };
+function linkedAttempt() {
+  return android ? "" : /^#mark-paper\/([\da-f-]+)$/i.exec(location.hash)?.[1] ?? "";
+}
 function route() {
-  return (
-    nav.find(
-      ([n]) => n.toLowerCase().replace(" ", "-") === location.hash.slice(1),
-    )?.[0] || "Dashboard"
-  );
+  if (linkedAttempt()) return "Mark paper";
+  return nav.find(([name]) => name.toLowerCase().replace(" ", "-") === location.hash.slice(1))?.[0]
+    ?? "Dashboard";
 }
 function App() {
   const services = useContext(ServiceContext)!;
   const [readError, setReadError] = useState("");
   const [d, D] = useState<DB | null>(null),
     [page, P] = useState<string>(route),
-    [selected, A] = useState<Attempt | null>(null),
+    [editing, A] = useState<Attempt | null>(null),
+    [attemptLink, setAttemptLink] = useState(linkedAttempt),
     [open, O] = useState(false),
     [error, E] = useState(""),
     [loading, L] = useState(false);
+  const selected = editing ?? d?.attempts.find(attempt => attempt.id === attemptLink) ?? null;
   const blocker = useRef<(() => Promise<boolean>) | null>(null);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -104,10 +111,11 @@ function App() {
   useEffect(() => {
     async function moved() {
       if (blocker.current && !(await blocker.current())) {
-        history.replaceState(null, "", "#mark-paper");
+        history.replaceState(null, "", attemptLink ? `#mark-paper/${attemptLink}` : "#mark-paper");
         return;
       }
       A(null);
+      setAttemptLink(linkedAttempt());
       P(route());
       O(false);
     }
@@ -120,10 +128,11 @@ function App() {
       window.removeEventListener("markBack", markBack);
       window.removeEventListener("popstate", moved);
     };
-  }, [selected, open]);
+  }, [selected, open, attemptLink]);
   function move(s: string) {
     history.pushState(null, "", "#" + s.toLowerCase().replace(" ", "-"));
     P(s);
+    setAttemptLink("");
     O(false);
     window.scrollTo(0, 0);
   }
@@ -287,17 +296,25 @@ function App() {
                 <Papers {...{ d, save, remove, edit }} />
               )}
               {page === "Mark paper" && (
-                <MarkPage
-                  {...{ d, selected, edit, save }}
-                  guard={(fn) => {
-                    blocker.current = fn;
-                  }}
-                  finish={() => {
-                    A(null);
-                    move("Papers");
-                  }}
-                />
+                attemptLink && !selected ? (
+                  <section className="panel">
+                    <p>This attempt is no longer available.</p>
+                    <button onClick={() => void go("Error Log")}>Back to Error Log</button>
+                  </section>
+                ) : (
+                  <MarkPage
+                    {...{ d, selected, edit, save }}
+                    guard={(fn) => {
+                      blocker.current = fn;
+                    }}
+                    finish={() => {
+                      A(null);
+                      move("Papers");
+                    }}
+                  />
+                )
               )}
+              {!android && page === "Error Log" && <ErrorLog d={d} />}
               {page === "Settings" && (
                 <Settings {...{ d, save, remove }} />
               )}

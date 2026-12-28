@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { compileErrorLog, filterErrorLog } from "../src/errorLog.ts";
+
+const topics = [
+  { id: "second", name: "Acceleration" },
+  { id: "first", name: "Units" },
+  { id: "archived", name: "SI units" },
+];
+const view = (group, label, order, historicalLabel = label) => ({
+  group, label, order, historicalLabel, years: [2028],
+});
+const row = (note, topic, earned = 2) => ({ label: "2(a)(i)", note, topic, earned, maximum: 2 });
+const attempt = (id, rows, paper = "physics", status = "Completed") => ({ id, paper, rows, status });
+const d = {
+  subjects: [{ id: "phy", name: "Physics", code: "9702" }, { id: "math", name: "Mathematics", code: "9709" }],
+  components: [
+    { id: "12", subject: "phy", name: "1", variant: "2" },
+    { id: "22", subject: "phy", name: "2", variant: "2" },
+    { id: "math12", subject: "math", name: "1", variant: "2" },
+  ],
+  papers: [
+    { id: "physics", component: "12", year: 2028, session: "May/Jun" },
+    { id: "second-paper", component: "22", year: 2028, session: "Oct/Nov" },
+    { id: "maths", component: "math12", year: 2028, session: "May/Jun" },
+  ],
+  topics,
+  _syllabusTopicViews: {
+    first: [view("first-group", "Units", 1)],
+    archived: [view("first-group", "Units", 1, "SI units")],
+    second: [view("second-group", "Acceleration", 2)],
+  },
+  attempts: [
+    attempt("original", [row("Check signs", "second", 1), row("Use SI units\nShow conversion", "archived")]),
+    attempt("retake", [row("Use SI units\nShow conversion", "first"), row("Check formula", null, 0)]),
+    attempt("draft", [row("Check units", "first", null), row(undefined, "first"), row("  \n", null)], "second-paper", "Draft"),
+    attempt("other-subject", [row("Check units", null)], "maths"),
+  ],
+};
+
+test("syllabus order, archived aliases and untagged notes keep each question exactly once", () => {
+  const groups = compileErrorLog(d, "phy");
+  assert.deepEqual(groups.map(group => group.label), ["Units", "Acceleration", "Untagged"]);
+  assert.deepEqual(groups[0].entries.map(entry => entry.attempt.id), ["original", "retake", "draft"]);
+  assert.equal(groups[0].entries[0].topic, "SI units");
+  assert.equal(groups[0].entries[0].note, "Use SI units\nShow conversion");
+  assert.equal(groups[0].entries[0].row.earned, 2);
+  assert.equal(groups[1].entries[0].row.earned, 1);
+  assert.equal(groups[2].entries.length, 1);
+});
+
+test("subject, topic, component, and note text filters compose", () => {
+  const all = compileErrorLog(d, "");
+  assert.equal(filterErrorLog(all, "", "", "Check units").flatMap(group => group.entries).length, 2);
+  const filtered = filterErrorLog(all, "first-group", "22", "  CHECK UNITS ").flatMap(group => group.entries);
+  assert.equal(filtered.length, 1);
+  assert.equal(filtered[0].attempt.id, "draft");
+  assert.equal(filtered[0].paperCode, "9702/22");
+  assert.equal(filtered[0].session, "Oct/Nov 2028");
+  assert.deepEqual(filterErrorLog(all, "untagged", "12", "9702"), []);
+  assert.equal(compileErrorLog(d, "math").flatMap(group => group.entries).length, 1);
+});
+
+test("recompilation reflects edited and cleared notes and deleted attempts", () => {
+  const updated = {
+    ...d,
+    attempts: [attempt("original", [row("", "second", 1), row("Revised", "archived")])],
+  };
+  const groups = compileErrorLog(updated, "");
+  assert.deepEqual(groups.flatMap(group => group.entries.map(entry => entry.note)), ["Revised"]);
+});

@@ -5,7 +5,7 @@ The default branch, `public/desktop`, starts at `bc242ec`, the host-verified And
 1. **Docker-free desktop operation.** Add native startup, automated project dependency setup and a GitHub clone-and-run workflow. Keep Docker optional.
 2. **Desktop distribution.** Prioritise Windows, then macOS and Linux, with minimal installation steps.
 3. **Automatic topic population.** Use a versioned syllabus catalogue to populate topics by subject in official syllabus order.
-4. **Error log.** Support a question-level Notes field and compile topic and subject error logs in syllabus order, with PDF export.
+4. **Error Log.** Add multiline question notes and compile them into a filterable desktop view in syllabus order. PDF export is deferred.
 5. **Classmate beta.** Gather feedback from classmates using the desktop build.
 
 Automatic synchronisation, handwritten notes and further Android work are deferred. Stages 8.4 and 8.5 remain pending. [Android resumption instructions](android-roadmap.md#resuming-android)
@@ -66,3 +66,13 @@ Linux smoke tests used disposable workspaces and covered background reuse and re
 
 - [ ] Native macOS setup, incremental update, workspace locks, migration and recovery smoke tests.
 - [ ] Native Windows setup, batch launch and shutdown, incremental update, and exclusive workspace locking and verified recovery on NTFS.
+
+### Question notes and Error Log
+
+The seventh desktop tab shows saved notes from question and subquestion rows. It includes drafts, full-mark answers and retakes. The page groups existing primary topic links in syllabus order, rolls historic subtopics into their catalogue groups, and links directly to the original attempts. Search and filters work offline. [Usage and verification steps](../README.md#question-notes-and-error-log)
+
+The milestone uses the existing `attempts.rows[].note` string and the existing revision, SQLite schema and portable backup format. It needs no migration or incremental updater change. The shared record format remains compatible with the paused Android implementation. That build still has a single-line note editor, so multiline display and editing need validation before claiming Android support. Android UI, storage and synchronisation work remain deferred.
+
+Firefox on Linux verified marking, draft restart, attempt links, source deletion and backup/restore at 1440 and 390 pixels using disposable data. The native incremental updater rebuilt the frontend and retained the notes at schema 5.
+
+- [ ] PDF export, handwritten or image notes, rich text and automatic mistake analysis.

@@ -73,6 +73,50 @@ class WorkspaceTest(unittest.TestCase):
         )
         self.assertEqual(json.loads(state), main.state())
 
+    def test_question_notes_restart_and_portable_restore(self):
+        note = "Check the units.\nTry the alternative method."
+        rows = [
+            {"label": "2(a)(i)", "earned": 3, "maximum": 3, "note": note},
+            {"label": "2(a)(ii)", "earned": 1, "maximum": 3, "topic": self.topic["id"]},
+        ]
+        draft = self.attempt(mode="Detailed", rows=rows)
+        restarted = subprocess.check_output(
+            [
+                sys.executable,
+                "-c",
+                "import json;from backend import main,store;store.initialize();print(json.dumps(main.state()))",
+            ],
+            env={**os.environ, "TRACKER_DATA": str(store.ROOT)},
+        )
+        self.assertEqual(json.loads(restarted)["attempts"], [draft])
+        self.assertEqual(draft["rows"][1]["note"], "")
+
+        def edit(attempt, **changes):
+            return main.write(
+                "attempts",
+                UUID(attempt["id"]),
+                {**attempt, **changes, "_previous": attempt},
+            )
+
+        completed = edit(draft, status="Completed")
+        self.assertEqual(completed["rows"], draft["rows"])
+        revised = edit(completed, rows=[rows[0], {**rows[1], "note": "Show working."}])
+        with self.assertRaises(ValidationError):
+            edit(revised, rows=[{**rows[0], "note": "x" * 4001}])
+        with store.database() as db:
+            snapshot = json.loads(json.dumps(transfer.backup(db)))
+
+        cleared = edit(revised, rows=[{**rows[0], "note": ""}, rows[1]])
+        self.assertEqual([row["note"] for row in cleared["rows"]], ["", ""])
+        with (
+            tempfile.TemporaryDirectory() as destination,
+            patch.object(store, "ROOT", Path(destination)),
+        ):
+            store.initialize()
+            with store.database() as db:
+                transfer.restore(db, snapshot, True)
+            self.assertEqual(main.state()["attempts"], [revised])
+
     def test_partial_and_detailed_validation(self):
         row = {"label": "2(a)(i)", "earned": 0, "maximum": 3, "topic": self.topic["id"]}
         for earned, maximum in [

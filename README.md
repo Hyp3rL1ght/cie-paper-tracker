@@ -246,6 +246,14 @@ The server matches Cambridge’s official [AS & A Level grade threshold index](h
 
 When a document or component row is unavailable, ambiguous or unreadable, the app shows the lookup result and links to the official source when available. In the paper detail, choose **Review and enter boundaries** to fill in and confirm the raw values from the PDF. Manual entry and threshold CSV import remain available. Automatic parsing supports text-based PDFs with a recognisable component table. A native installation needs `pdftotext` from Poppler for PDF parsing. Docker installs it during build. The tracker leaves the grade as N/A while waiting for verified boundaries.
 
+## Question notes and Error Log
+
+In **Mark paper**, choose Detailed or Partial tracking and expand **Notes** under any question or subquestion. Enter up to 4,000 characters of plain text, including line breaks. Drafts autosave. On a completed attempt, choose **Save changes** after editing or clearing a note.
+
+Open **Error Log** to review notes from saved drafts and completed attempts, including full-mark answers and retakes. Filter by subject, topic or component/variant, and search the note text. Topic sections follow the linked syllabus catalogue order. Custom topics follow the catalogue topics for their subject, and untagged notes appear at the end. Historical syllabus tags use the same topic grouping as Analytics. Click the paper reference to open that specific attempt. Each row has one primary topic and contributes one note. If you switch an attempt to Quick totals, its saved question notes remain visible in the log. Switch back to Detailed or Partial tracking to edit them.
+
+Question notes use the existing attempt format. Older records with an empty or absent note still open normally, and ordinary [desktop updates](#update-a-desktop-checkout) need no additional database migration for this feature. Full backups preserve the notes and syllabus links. For a verification run, launch with `./start.sh --data-dir /path/to/disposable-workspace --port 8082`, enter multiline notes on two attempts of the same paper, then stop with Ctrl+C and restart with the same options. Check the notes and links in Error Log, export a full backup and restore it into a separate disposable workspace.
+
 ## Calculation conventions
 
 - Dashboard counts completed full-paper attempts, including retakes. Its average score is the arithmetic mean of individual, unrounded percentages. Display rounds to one decimal place.
@@ -288,7 +296,7 @@ Paper deletion shows the counts of completed attempts, drafts, question rows, mi
 
 The application uses a single shared workspace and relies on Tailscale for private remote access when configured. Keep the documented loopback binding. The API checks the host and any supplied origin, requires a tracker header for writes, and serves PDFs as downloads.
 
-React and TypeScript provide the six views. Vite and Tailwind build the stylesheet and assets locally. Recharts draws score trends and Lucide provides icons. The landscape and sleeping cat are original SVGs. Runtime fonts use the system stack. Frontend versions and transitive dependencies are locked in `package-lock.json`; Python runtime requirements are pinned in `requirements.txt`.
+React and TypeScript provide the seven desktop views. Vite and Tailwind build the stylesheet and assets locally. Recharts draws score trends and Lucide provides icons. The landscape and sleeping cat are original SVGs. Runtime fonts use the system stack. Frontend versions and transitive dependencies are locked in `package-lock.json`; Python runtime requirements are pinned in `requirements.txt`.
 
 ## Verification
 
