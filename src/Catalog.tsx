@@ -518,7 +518,7 @@ export function Settings({
       "Paper components and AS / A2 stage",
       Layers,
     ],
-    ["topics", "Syllabus topics", "Manage main syllabus topics and custom tags", Tags],
+    ["topics", "Syllabus topics", "Manage syllabus topics and custom tags", Tags],
     [
       "thresholds",
       "Grade thresholds",
@@ -588,8 +588,8 @@ export function Settings({
                   )}
                   {k === "topics" && historicalTopics.length > 0 && (
                     <details>
-                      <summary>Historical subtopic tags</summary>
-                      <p className="sub">Existing question tags are kept. New questions use the main syllabus topics.</p>
+                      <summary>Historical syllabus tags</summary>
+                      <p className="sub">Existing question tags are kept. New questions use the current syllabus topics.</p>
                       <ul>{historicalTopics.map(topic => <li key={topic.id}>
                         {topicView(d, topic.id)?.historicalLabel ?? topic.name} · {d.subjects.find(item => item.id === topic.subject)?.code}
                       </li>)}</ul>

@@ -172,6 +172,9 @@ def apply_syllabus(subject: UUID, request: SyllabusApply):
         if plan["revision"] != request.revision:
             raise HTTPException(409, "Topics changed. Preview the syllabus again.")
         edition = plan["edition"]
+        catalogue = {
+            node["key"]: node for node in syllabus.EDITIONS[edition][1]["topics"]
+        }
         syllabus.save_selection(
             db, uid, request.year, request.stage, edition, request.papers
         )
@@ -198,7 +201,7 @@ def apply_syllabus(subject: UUID, request: SyllabusApply):
                     {
                         "id": topic,
                         "subject": uid,
-                        "name": row["label"],
+                        "name": syllabus.record_name(catalogue[node]),
                         "version": edition,
                     },
                 )

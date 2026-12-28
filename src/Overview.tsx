@@ -437,7 +437,10 @@ export function Overview({
                   <tbody>
                     {displayedTopics.map((x) => (
                       <tr key={x.key}>
-                        <td>{x.label}</td>
+                        <td>
+                          {x.label}
+                          {x.historical && <small className="sub"> · Historical component tag</small>}
+                        </td>
                         {!subject && <td>{subjectCodes.get(x.topic.subject)}</td>}
                         <td>{x.count}</td>
                         <td>{percent(x.accuracy)}</td>

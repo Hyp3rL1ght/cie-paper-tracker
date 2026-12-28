@@ -196,9 +196,9 @@ Topical practice uses a source paper and its component for context. Choose **Top
 
 ### Populate syllabus topics
 
-Open **Settings → Subjects → Set up syllabus**, choose the exam year, stage and paper combination, then preview and apply. The app adds the verified main topics in syllabus order and keeps your existing topic names, IDs and marks. Where a possible match needs review, choose the existing topic to link or leave it for later. In marking, the paper's exam year and component determine the suggestions. Custom topics and the question's saved tag stay available.
+Open **Settings → Subjects → Set up syllabus**, choose the exam year, stage and paper combination, then preview and apply. Physics, Chemistry and Computer Science use the main topics. Mathematics and Further Mathematics use the topics directly beneath each selected paper heading. The app preserves syllabus order and displays topic titles. Where a possible match needs review, choose the existing topic to link or leave it for later. In marking, the paper's exam year and component determine the suggestions. Custom topics and the question's saved tag stay available.
 
-Previously populated subtopics appear under **Historical subtopic tags** in Settings. Their question assignments stay intact and contribute to their main topic in Topics and Analytics. Run syllabus setup again if a main heading is missing from your active topic list.
+Previously populated subtopics and mathematics paper headings appear under **Historical syllabus tags** in Settings when they are outside the current topic list. Their question assignments stay intact. Topics and Analytics roll older subtopic marks into their parent topic where applicable. Marks tagged only to a mathematics paper heading appear separately as historical component tags. Run syllabus setup again to add missing topics for your chosen papers.
 
 The bundled catalogue is available offline. It covers 2028 in all five standard subjects and shares entries with other verified years where the topic structure and component mapping match. For a year outside the catalogue, use manual topics in **Settings → Syllabus topics**. Full JSON backups include syllabus selections and links. CSV carries topic records and marking tags. Use a current desktop build to restore a backup with catalogue metadata.
 

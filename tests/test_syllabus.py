@@ -68,8 +68,6 @@ class SyllabusTest(unittest.TestCase):
         expected = {
             "9702": ([*map(str, range(1, 12)), "p3"], [*map(str, range(12, 26)), "p5"]),
             "9701": ([*map(str, range(1, 23)), "p3"], [*map(str, range(23, 38)), "p5"]),
-            "9709": (["1", "2"], ["3", "5"]),
-            "9231": (["1", "3"], ["2", "4"]),
             "9618": ([*map(str, range(1, 13))], [*map(str, range(13, 21))]),
         }
         for code, (as_topics, a2_topics) in expected.items():
@@ -80,10 +78,16 @@ class SyllabusTest(unittest.TestCase):
                 self.assertEqual(
                     [row["node"] for row in plan["rows"]], keys, (code, stage)
                 )
+                titles = {
+                    n["key"]: n["title"]
+                    for n in syllabus.edition_for(code, 2028)["topics"]
+                }
+                self.assertEqual(
+                    [row["label"] for row in plan["rows"]],
+                    [titles[key] for key in keys],
+                )
                 self.assertEqual(self.apply(code, selection)["added"], len(keys))
                 self.assertEqual(self.apply(code, selection)["added"], 0)
-        earlier = self.selection("9709", year=2027)
-        self.assertEqual(self.apply("9709", earlier)["added"], 0)
         with self.assertRaisesRegex(ValueError, "No verified syllabus"):
             main.preview_syllabus(
                 UUID(self.subjects["9701"]),
@@ -92,35 +96,94 @@ class SyllabusTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "official paper combination"):
             self.apply("9709", self.selection("9709", papers=[1, 6]))
 
+    def test_mathematics_all_component_combinations(self):
+        configurations = {
+            "9709": {1: 8, 2: 6, 3: 9, 4: 5, 5: 5, 6: 5},
+            "9231": {1: 7, 2: 6, 3: 6, 4: 5},
+        }
+        for code, counts in configurations.items():
+            entry = syllabus.edition_for(code, 2028)
+            subject = self.subjects[code]
+            imported = set()
+            for stage, routes in entry["routes"].items():
+                for papers in routes:
+                    with self.subTest(code=code, stage=stage, papers=papers):
+                        choice = self.selection(code, stage=stage, papers=papers)
+                        plan = main.preview_syllabus(UUID(subject), choice)
+                        expected = [
+                            f"{p}.{i}"
+                            for p in sorted(papers)
+                            for i in range(1, counts[p] + 1)
+                        ]
+                        self.assertEqual(
+                            [row["node"] for row in plan["rows"]], expected
+                        )
+                        self.assertEqual(
+                            [row["label"] for row in plan["rows"]],
+                            [
+                                n["title"]
+                                for n in entry["topics"]
+                                if n["key"] in expected
+                            ],
+                        )
+                        self.assertEqual(
+                            self.apply(code, choice)["added"],
+                            len(set(expected) - imported),
+                        )
+                        self.assertEqual(self.apply(code, choice)["added"], 0)
+                        imported.update(expected)
+            for paper_number, count in counts.items():
+                component = self.create(
+                    "components",
+                    subject=subject,
+                    stage="AS",
+                    name=str(paper_number),
+                    variant="2",
+                )
+                paper = self.create(
+                    "papers", component=component["id"], year=2028, session="May/Jun"
+                )
+                options = main.syllabus_for_paper(UUID(paper["id"]))["topics"][
+                    "eligible"
+                ]
+                self.assertEqual(
+                    [item["key"] for item in options],
+                    [f"{paper_number}.{i}" for i in range(1, count + 1)],
+                )
+                self.assertEqual(len({item["id"] for item in options}), count)
+            self.assertEqual(
+                len([t for t in main.state()["topics"] if t["subject"] == subject]),
+                sum(counts.values()),
+            )
+        self.assertEqual(
+            self.apply("9709", self.selection("9709", year=2027))["added"], 0
+        )
+
     def test_review_preserves_names_uuids_and_marking(self):
         subject = self.subjects["9709"]
-        matched = self.create(
+        legacy = self.create(
             "topics",
             subject=subject,
             version="2028",
-            name="1 Pure Mathematics 1 (for Paper 1)",
+            name="1. Pure Mathematics 1 (for Paper 1)",
+        )
+        matched = self.create(
+            "topics", subject=subject, version="2028", name="1.1 Quadratics"
         )
         review = self.create(
-            "topics",
-            subject=subject,
-            version="School notes",
-            name="Pure Mathematics 2 (for Paper 2)",
+            "topics", subject=subject, version="School notes", name="Functions"
         )
         custom = self.create(
             "topics", subject=subject, version="School notes", name="Revision questions"
         )
-        legacy = self.create(
-            "topics", subject=subject, version="2028", name="1.1 Quadratics"
-        )
         with store.database() as db:
-            db.execute(
+            edition = syllabus.edition_for("9709", 2028)["edition"]
+            db.executemany(
                 "INSERT INTO syllabus_links VALUES (?,?,?,?)",
-                (
-                    subject,
-                    syllabus.edition_for("9709", 2028)["edition"],
-                    "1.1",
-                    legacy["id"],
-                ),
+                [
+                    (subject, edition, "1", legacy["id"]),
+                    (subject, edition, "1.1", matched["id"]),
+                ],
             )
         component = self.create(
             "components", subject=subject, stage="AS", name="1", variant="2"
@@ -134,18 +197,21 @@ class SyllabusTest(unittest.TestCase):
             day="2026-12-28",
             mode="Detailed",
             status="Completed",
-            rows=[{"label": "1", "earned": 2, "maximum": 3, "topic": legacy["id"]}],
+            rows=[
+                {"label": "1", "earned": 2, "maximum": 3, "topic": legacy["id"]},
+                {"label": "2", "earned": 1, "maximum": 2, "topic": matched["id"]},
+            ],
         )
         selection = self.selection("9709")
         plan = main.preview_syllabus(UUID(subject), selection)
         self.assertEqual(
-            next(r["action"] for r in plan["rows"] if r["node"] == "1"), "link"
+            next(r["action"] for r in plan["rows"] if r["node"] == "1.1"), "present"
         )
         self.assertEqual(
-            next(r["action"] for r in plan["rows"] if r["node"] == "2"), "review"
+            next(r["action"] for r in plan["rows"] if r["node"] == "1.2"), "review"
         )
         self.assertEqual(
-            self.apply("9709", selection, {"2": review["id"]})["linked"], 2
+            self.apply("9709", selection, {"1.2": review["id"]})["linked"], 1
         )
         with self.assertRaises(HTTPException) as caught:
             main.apply_syllabus(
@@ -160,14 +226,21 @@ class SyllabusTest(unittest.TestCase):
         )
         self.assertEqual(self.apply("9709", selection)["added"], 0)
         result = main.syllabus_for_paper(UUID(paper["id"]))["topics"]
-        self.assertEqual([item["id"] for item in result["eligible"]], [matched["id"]])
         self.assertEqual(
-            result["eligible"][0]["label"], "1. Pure Mathematics 1 (for Paper 1)"
+            [item["id"] for item in result["eligible"][:2]],
+            [matched["id"], review["id"]],
+        )
+        self.assertEqual(
+            [item["label"] for item in result["eligible"][:2]],
+            ["Quadratics", "Functions"],
         )
         self.assertIn(legacy["id"], result["managed"])
+        self.assertNotIn(legacy["id"], [item["id"] for item in result["eligible"]])
         views = main.state_with_versions()["_syllabusTopicViews"]
+        self.assertTrue(views[legacy["id"]][0]["historicalGroup"])
         self.assertTrue(views[legacy["id"]][0]["legacy"])
-        self.assertEqual(
+        self.assertFalse(views[matched["id"]][0]["legacy"])
+        self.assertNotEqual(
             views[legacy["id"]][0]["group"], views[matched["id"]][0]["group"]
         )
         self.assertNotIn(custom["id"], views)

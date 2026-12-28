@@ -105,7 +105,7 @@ test("historical subtopic marks roll up to the main heading and the saved tag st
   const main = { id: "main", name: "1 Physical quantities and units", subject: subject.id, version: "9702-2028-2030" };
   const legacy = { id: "legacy", name: "1.2 SI units", subject: subject.id, version: main.version };
   const custom = { id: "custom", name: "Experimental review", subject: subject.id, version: "School notes" };
-  const view = { group: "physics/9702-2028-2030/1", label: "1. Physical quantities and units", years: [2028], order: 0 };
+  const view = { group: "physics/9702-2028-2030/1", label: "Physical quantities and units", years: [2028], order: 0 };
   const workspace = {
     ...d,
     subjects: [subject],
@@ -113,7 +113,7 @@ test("historical subtopic marks roll up to the main heading and the saved tag st
     papers: [{ id: a.paper, year: 2028 }],
     _syllabusTopicViews: {
       main: [{ ...view, historicalLabel: view.label, legacy: false }],
-      legacy: [{ ...view, historicalLabel: legacy.name, legacy: true }],
+      legacy: [{ ...view, historicalLabel: "SI units", legacy: true }],
     },
   };
   const rows = [
@@ -132,6 +132,31 @@ test("historical subtopic marks roll up to the main heading and the saved tag st
     ["main", view.label], ["custom", custom.name],
   ]);
   assert.deepEqual(markingTopicOptions(workspace, workspace.topics, eligibility, "legacy"), [
-    ["main", view.label], ["legacy", legacy.name], ["custom", custom.name],
+    ["main", view.label], ["legacy", "SI units"], ["custom", custom.name],
+  ]);
+});
+
+test("historical maths component marks stay separate from specific topics", () => {
+  const component = { id: "heading", name: "1. Pure Mathematics 1 (for Paper 1)" };
+  const specific = { id: "specific", name: "1.1 Quadratics" };
+  const heading = { group: "paper-one", label: "Pure Mathematics 1 (for Paper 1)", historicalLabel: "Pure Mathematics 1 (for Paper 1)", legacy: true, historicalGroup: true, order: 0, years: [2028] };
+  const topic = { group: "quadratics", label: "Quadratics", legacy: false, order: 1, years: [2028] };
+  const workspace = {
+    ...d,
+    topics: [component, specific],
+    papers: [{ id: a.paper, year: 2028 }],
+    _syllabusTopicViews: { heading: [heading], specific: [topic] },
+  };
+  const rows = [
+    { topic: "heading", earned: 1, maximum: 3 },
+    { topic: "specific", earned: 2, maximum: 3 },
+  ];
+  assert.deepEqual(priorities([{ ...a, mode: "Detailed", rows }], workspace).map(record => [
+    record.label, record.max, record.historical,
+  ]), [["Pure Mathematics 1 (for Paper 1)", 3, true], ["Quadratics", 3, false]]);
+  const options = { managed: ["heading", "specific"], eligible: [{ id: "specific", label: "Quadratics" }] };
+  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, options, null), [["specific", "Quadratics"]]);
+  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, options, "heading"), [
+    ["specific", "Quadratics"], ["heading", "Pure Mathematics 1 (for Paper 1)"],
   ]);
 });

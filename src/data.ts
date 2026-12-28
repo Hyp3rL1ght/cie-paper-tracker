@@ -74,6 +74,7 @@ type SyllabusTopicView = {
   label: string;
   historicalLabel: string;
   legacy: boolean;
+  historicalGroup?: boolean;
   order: number;
   years: number[];
 };
@@ -224,7 +225,7 @@ export function markingTopicOptions(
 export function priorities(attempts: Attempt[], d: DB) {
   const papers = new Map(d.papers.map(paper => [paper.id, paper.year]));
   const topics = new Map(d.topics.map(topic => [topic.id, topic]));
-  const groups = new Map<string, { topic: Topic; label: string; order: number; count: number; max: number; lost: number }>();
+  const groups = new Map<string, { topic: Topic; label: string; order: number; historical: boolean; count: number; max: number; lost: number }>();
   for (const { a, r } of questions(attempts)) {
     const topic = r.topic && topics.get(r.topic);
     if (!topic) continue;
@@ -232,6 +233,7 @@ export function priorities(attempts: Attempt[], d: DB) {
     const key = view?.group ?? topic.id;
     const group = groups.get(key) ?? {
       topic, label: view?.label ?? topic.name, order: view?.order ?? Infinity,
+      historical: view?.historicalGroup ?? false,
       count: 0, max: 0, lost: 0,
     };
     group.count++;

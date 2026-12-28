@@ -13,6 +13,7 @@ EDITIONS = {
     for code, editions in CATALOGUE["subjects"].items()
     for entry in editions
 }
+COMPONENT_HEADING_SUBJECTS = {"9709", "9231"}
 
 
 def schema(db):
@@ -52,7 +53,8 @@ def check_route(entry, stage, papers):
         raise ValueError("Choose an official paper combination for this stage.")
 
 
-def label(node):
+def record_name(node):
+    # Keep the stored name distinct for topics with the same title in one edition.
     if node["number"]:
         separator = " " if "." in node["number"] else ". "
         return f"{node['number']}{separator}{node['title']}"
@@ -65,21 +67,31 @@ def normalized(value):
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
 
 
-def main_topics(entry):
+def population_topics(code, entry):
     selectable = {
         node["key"] for node in entry["topics"] if node.get("selectable", True)
+    }
+    headings = {
+        node["key"]
+        for node in entry["topics"]
+        if node["key"] in selectable and node["parent"] not in selectable
     }
     return [
         node
         for node in entry["topics"]
-        if node["key"] in selectable and node["parent"] not in selectable
+        if node["key"] in selectable
+        and (
+            node["parent"] in headings
+            if code in COMPONENT_HEADING_SUBJECTS
+            else node["key"] in headings
+        )
     ]
 
 
 def topic_views(db):
     """Project archived subtopic links onto their main headings without moving tags."""
     views = {}
-    for edition, (_, entry) in EDITIONS.items():
+    for edition, (code, entry) in EDITIONS.items():
         links = db.execute(
             "SELECT subject,node,topic FROM syllabus_links WHERE edition=? ORDER BY subject,node",
             (edition,),
@@ -87,21 +99,27 @@ def topic_views(db):
         if not links:
             continue
         nodes = {node["key"]: node for node in entry["topics"]}
-        order = {node["key"]: index for index, node in enumerate(main_topics(entry))}
+        order = {node["key"]: index for index, node in enumerate(entry["topics"])}
+        active = {node["key"] for node in population_topics(code, entry)}
         for subject, key, topic in links:
             node = nodes.get(key)
             if not node:
                 continue
-            heading = node
-            while heading["key"] not in order:
-                heading = nodes[heading["parent"]]
+            target = node
+            while target["key"] not in active and target["parent"] is not None:
+                target = nodes[target["parent"]]
+            # A historical component tag has no specific child to roll up into.
+            historical_group = target["key"] not in active
+            if historical_group:
+                target = node
             views.setdefault(topic, []).append(
                 {
-                    "group": f"{subject}/{edition}/{heading['key']}",
-                    "label": label(heading),
-                    "historicalLabel": label(node),
-                    "legacy": heading is not node,
-                    "order": order[heading["key"]],
+                    "group": f"{subject}/{edition}/{target['key']}",
+                    "label": target["title"],
+                    "historicalLabel": node["title"],
+                    "legacy": key not in active,
+                    "historicalGroup": historical_group,
+                    "order": order[target["key"]],
                     "years": entry["years"],
                 }
             )
@@ -203,7 +221,8 @@ def save_selection(db, subject, year, stage, edition, papers):
 
 
 def preview(db, subject, year, stage, papers):
-    entry = edition_for(subject_code(db, subject), year)
+    code = subject_code(db, subject)
+    entry = edition_for(code, year)
     check_route(entry, stage, papers)
     edition = entry["edition"]
     links = dict(
@@ -219,7 +238,7 @@ def preview(db, subject, year, stage, papers):
         )
     ]
     occupied = set(links.values())
-    nodes = main_topics(entry)
+    nodes = population_topics(code, entry)
     # Match a plain title only when it identifies one node in the whole edition.
     titles = [normalized(node["title"]) for node in nodes]
     years = {str(y) for y in entry["years"]} | {edition}
@@ -230,7 +249,7 @@ def preview(db, subject, year, stage, papers):
     for node in nodes:
         if not set(papers).intersection(node["papers"]):
             continue
-        name = label(node)
+        name = record_name(node)
         title = normalized(node["title"])
         exact_name = normalized(name)
         numbered_names = {exact_name}
@@ -255,7 +274,9 @@ def preview(db, subject, year, stage, papers):
                 row = {"action": "review", "candidates": eligible}
             else:
                 row = {"action": "add"}
-        rows.append({"node": node["key"], "label": name, **row})
+        if code in COMPONENT_HEADING_SUBJECTS:
+            row["component"] = node["papers"][0]
+        rows.append({"node": node["key"], "label": node["title"], **row})
     plan = {
         "subject": subject,
         "year": year,
@@ -290,13 +311,13 @@ def paper_topics(db, paper):
     by_key = {(edition, node): topic for edition, node, topic in links}
     eligible = []
     if entry:
-        for node in main_topics(entry):
+        for node in population_topics(code, entry):
             topic = by_key.get((entry["edition"], node["key"]))
             if topic and paper_number in {str(number) for number in node["papers"]}:
                 eligible.append(
                     {
                         "id": topic,
-                        "label": label(node),
+                        "label": node["title"],
                         "parent": node["parent"],
                         "key": node["key"],
                     }

@@ -124,13 +124,18 @@ export function SyllabusSetup({ subject, service, close }: {
                 });
               }}>
                 <option value="">Leave for review</option>
-                {row.candidates.map(topic => <option key={topic.id} value={topic.id} disabled={Object.entries(choices).some(([node, id]) => node !== row.node && id === topic.id)}>{topic.name}{row.candidates?.some(other => other.id !== topic.id && other.name === topic.name) ? ` · ${topic.version}` : ""}</option>)}
+                {row.candidates.map(topic => <option key={topic.id} value={topic.id} disabled={Object.entries(choices).some(([node, id]) => node !== row.node && id === topic.id)}>{row.label}{(row.candidates?.length ?? 0) > 1 ? ` · ${topic.version}` : ""}</option>)}
               </select> : <p className="sub">The matching local topic is already linked to another entry.</p>}
             </Field>
           ))}
           <details>
             <summary>View syllabus topics</summary>
-            <ul>{plan.rows.map(row => <li key={row.node}>{row.label}</li>)}</ul>
+            {plan.rows.some(row => row.component !== undefined) ? papers.map(paper => (
+              <div key={paper}>
+                <b>Paper {paper}</b>
+                <ul>{plan.rows.filter(row => row.component === paper).map(row => <li key={row.node}>{row.label}</li>)}</ul>
+              </div>
+            )) : <ul>{plan.rows.map(row => <li key={row.node}>{row.label}</li>)}</ul>}
           </details>
           <button className="primary" disabled={busy} onClick={() => void execute(true)}>Apply syllabus topics</button>
         </>}

@@ -66,7 +66,7 @@ export interface ThresholdService {
 export type SyllabusSelection = { year: number; stage: "AS" | "A2"; papers: number[] };
 export type SyllabusPlan = {
   revision: string;
-  rows: { node: string; label: string; action: "add" | "link" | "present" | "review"; candidates?: DB["topics"] }[];
+  rows: { node: string; label: string; component?: number; action: "add" | "link" | "present" | "review"; candidates?: DB["topics"] }[];
 };
 export type SyllabusTopics = {
   managed: string[];
