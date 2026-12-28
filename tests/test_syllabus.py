@@ -65,9 +65,17 @@ class SyllabusTest(unittest.TestCase):
 
     def test_offline_population_for_all_subjects(self):
         self.assertEqual(len(main.syllabus_options()["subjects"]), 5)
+        as_skills = ["p3/measure", "p3/data", "p3/evaluation"]
+        a2_skills = ["p5/planning", "p5/evaluation"]
         expected = {
-            "9702": ([*map(str, range(1, 12)), "p3"], [*map(str, range(12, 26)), "p5"]),
-            "9701": ([*map(str, range(1, 23)), "p3"], [*map(str, range(23, 38)), "p5"]),
+            "9702": (
+                [*map(str, range(1, 12)), *as_skills],
+                [*map(str, range(12, 26)), *a2_skills],
+            ),
+            "9701": (
+                [*map(str, range(1, 23)), *as_skills],
+                [*map(str, range(23, 38)), *a2_skills],
+            ),
             "9618": ([*map(str, range(1, 13))], [*map(str, range(13, 21))]),
         }
         for code, (as_topics, a2_topics) in expected.items():
@@ -121,7 +129,7 @@ class SyllabusTest(unittest.TestCase):
                         self.assertEqual(
                             [row["label"] for row in plan["rows"]],
                             [
-                                n["title"]
+                                f"{n['number']} {n['title']}"
                                 for n in entry["topics"]
                                 if n["key"] in expected
                             ],
@@ -232,7 +240,7 @@ class SyllabusTest(unittest.TestCase):
         )
         self.assertEqual(
             [item["label"] for item in result["eligible"][:2]],
-            ["Quadratics", "Functions"],
+            ["1.1 Quadratics", "1.2 Functions"],
         )
         self.assertIn(legacy["id"], result["managed"])
         self.assertNotIn(legacy["id"], [item["id"] for item in result["eligible"]])
@@ -254,7 +262,7 @@ class SyllabusTest(unittest.TestCase):
             )
             self.assertEqual(recovery.stage(payload)[0]["attempts"], [attempt])
 
-    def test_computing_paper_four_and_physics_practical(self):
+    def test_computing_paper_four_and_practical_component_filtering(self):
         for code, number, ineligible, eligible in [
             (
                 "9618",
@@ -262,7 +270,30 @@ class SyllabusTest(unittest.TestCase):
                 {"18", "20.1", "20.1/low-level", "20.1/declarative"},
                 {"19", "20"},
             ),
-            ("9702", "3", {"1", "12", "p5", "p3/data"}, {"p3"}),
+            (
+                "9702",
+                "3",
+                {"1", "12", "p5/planning", "p3"},
+                {"p3/measure", "p3/data", "p3/evaluation"},
+            ),
+            (
+                "9701",
+                "3",
+                {"1", "23", "p5/planning", "p3"},
+                {"p3/measure", "p3/data", "p3/evaluation"},
+            ),
+            (
+                "9702",
+                "5",
+                {"1", "12", "p3/measure", "p5"},
+                {"p5/planning", "p5/evaluation"},
+            ),
+            (
+                "9701",
+                "5",
+                {"1", "23", "p3/measure", "p5"},
+                {"p5/planning", "p5/evaluation"},
+            ),
         ]:
             for stage in ("AS", "A2"):
                 self.apply(code, self.selection(code, stage=stage))
@@ -280,6 +311,67 @@ class SyllabusTest(unittest.TestCase):
             actual = {item["key"] for item in topics["eligible"]}
             self.assertTrue(actual.isdisjoint(ineligible))
             self.assertTrue(actual.issuperset(eligible))
+
+    def test_old_practical_heading_and_existing_skill_remain_linked(self):
+        subject = self.subjects["9702"]
+        edition = syllabus.edition_for("9702", 2028)["edition"]
+        old = self.create(
+            "topics",
+            subject=subject,
+            version=edition,
+            name="Paper 3 · Advanced Practical Skills",
+        )
+        skill = self.create(
+            "topics",
+            subject=subject,
+            version=edition,
+            name="Paper 3 · Presentation of data and observations",
+        )
+        with store.database() as db:
+            db.executemany(
+                "INSERT INTO syllabus_links VALUES (?,?,?,?)",
+                [
+                    (subject, edition, "p3", old["id"]),
+                    (subject, edition, "p3/data", skill["id"]),
+                ],
+            )
+        component = self.create(
+            "components", subject=subject, stage="AS", name="3", variant="1"
+        )
+        paper = self.create(
+            "papers", component=component["id"], year=2028, session="May/Jun"
+        )
+        attempt = self.create(
+            "attempts",
+            paper=paper["id"],
+            day="2028-06-01",
+            mode="Detailed",
+            status="Completed",
+            rows=[{"label": "1", "earned": 2, "maximum": 3, "topic": old["id"]}],
+        )
+        selection = self.selection("9702")
+        self.apply("9702", selection)
+        self.assertEqual(self.apply("9702", selection)["added"], 0)
+        options = main.syllabus_for_paper(UUID(paper["id"]))["topics"]
+        self.assertEqual(
+            [row["label"] for row in options["eligible"]],
+            [
+                "Manipulation, measurement and observation",
+                "Presentation of data and observations",
+                "Analysis, conclusions and evaluation",
+            ],
+        )
+        self.assertEqual(options["eligible"][1]["id"], skill["id"])
+        self.assertIn(old["id"], options["managed"])
+        state = main.state_with_versions()
+        self.assertTrue(state["_syllabusTopicViews"][old["id"]][0]["historicalGroup"])
+        self.assertEqual(state["attempts"], [attempt])
+        self.assertIn(old, state["topics"])
+        with store.database() as db:
+            self.assertEqual(
+                recovery.stage(transfer.backup(db))[0]["attempts"], [attempt]
+            )
+        self.assertNotIn("9700", main.syllabus_options()["subjects"])
 
     def test_v4_migration_and_backup_round_trip(self):
         with patch.object(store, "ROOT", self.root / "old"):

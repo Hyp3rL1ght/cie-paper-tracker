@@ -13,7 +13,6 @@ EDITIONS = {
     for code, editions in CATALOGUE["subjects"].items()
     for entry in editions
 }
-COMPONENT_HEADING_SUBJECTS = {"9709", "9231"}
 
 
 def schema(db):
@@ -63,27 +62,28 @@ def record_name(node):
     return node["title"]
 
 
+def display_label(node, nodes):
+    parent = nodes.get(node["parent"])
+    if node["number"] and parent and parent.get("selectable", True):
+        return f"{node['number']} {node['title']}"
+    return node["title"]
+
+
 def normalized(value):
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
 
 
-def population_topics(code, entry):
-    selectable = {
-        node["key"] for node in entry["topics"] if node.get("selectable", True)
-    }
-    headings = {
-        node["key"]
-        for node in entry["topics"]
-        if node["key"] in selectable and node["parent"] not in selectable
-    }
+def population_topics(entry):
+    nodes = {node["key"]: node for node in entry["topics"]}
     return [
         node
         for node in entry["topics"]
-        if node["key"] in selectable
+        if node.get("selectable", True)
+        and not node.get("populateChildren")
         and (
-            node["parent"] in headings
-            if code in COMPONENT_HEADING_SUBJECTS
-            else node["key"] in headings
+            node["parent"] is None
+            or not nodes[node["parent"]].get("selectable", True)
+            or nodes[node["parent"]].get("populateChildren")
         )
     ]
 
@@ -91,7 +91,7 @@ def population_topics(code, entry):
 def topic_views(db):
     """Project archived subtopic links onto their main headings without moving tags."""
     views = {}
-    for edition, (code, entry) in EDITIONS.items():
+    for edition, (_, entry) in EDITIONS.items():
         links = db.execute(
             "SELECT subject,node,topic FROM syllabus_links WHERE edition=? ORDER BY subject,node",
             (edition,),
@@ -100,7 +100,7 @@ def topic_views(db):
             continue
         nodes = {node["key"]: node for node in entry["topics"]}
         order = {node["key"]: index for index, node in enumerate(entry["topics"])}
-        active = {node["key"] for node in population_topics(code, entry)}
+        active = {node["key"] for node in population_topics(entry)}
         for subject, key, topic in links:
             node = nodes.get(key)
             if not node:
@@ -115,8 +115,8 @@ def topic_views(db):
             views.setdefault(topic, []).append(
                 {
                     "group": f"{subject}/{edition}/{target['key']}",
-                    "label": target["title"],
-                    "historicalLabel": node["title"],
+                    "label": display_label(target, nodes),
+                    "historicalLabel": display_label(node, nodes),
                     "legacy": key not in active,
                     "historicalGroup": historical_group,
                     "order": order[target["key"]],
@@ -238,7 +238,8 @@ def preview(db, subject, year, stage, papers):
         )
     ]
     occupied = set(links.values())
-    nodes = population_topics(code, entry)
+    catalogue = {node["key"]: node for node in entry["topics"]}
+    nodes = population_topics(entry)
     # Match a plain title only when it identifies one node in the whole edition.
     titles = [normalized(node["title"]) for node in nodes]
     years = {str(y) for y in entry["years"]} | {edition}
@@ -274,9 +275,11 @@ def preview(db, subject, year, stage, papers):
                 row = {"action": "review", "candidates": eligible}
             else:
                 row = {"action": "add"}
-        if code in COMPONENT_HEADING_SUBJECTS:
+        if node["number"] and catalogue.get(node["parent"], {}).get("populateChildren"):
             row["component"] = node["papers"][0]
-        rows.append({"node": node["key"], "label": node["title"], **row})
+        rows.append(
+            {"node": node["key"], "label": display_label(node, catalogue), **row}
+        )
     plan = {
         "subject": subject,
         "year": year,
@@ -311,13 +314,14 @@ def paper_topics(db, paper):
     by_key = {(edition, node): topic for edition, node, topic in links}
     eligible = []
     if entry:
-        for node in population_topics(code, entry):
+        catalogue = {node["key"]: node for node in entry["topics"]}
+        for node in population_topics(entry):
             topic = by_key.get((entry["edition"], node["key"]))
             if topic and paper_number in {str(number) for number in node["papers"]}:
                 eligible.append(
                     {
                         "id": topic,
-                        "label": node["title"],
+                        "label": display_label(node, catalogue),
                         "parent": node["parent"],
                         "key": node["key"],
                     }

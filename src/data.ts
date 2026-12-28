@@ -194,8 +194,9 @@ export function historicalTopic(d: DB, topic: string) {
   return !!views?.length && views.every(view => view.legacy);
 }
 
-export function topicLabel(d: DB, topic: Topic, mixedSubjects: boolean, year?: number) {
-  const name = topicView(d, topic.id, year)?.label ?? topic.name;
+export function topicLabel(d: DB, topic: Topic, mixedSubjects: boolean, year?: number, historical = false) {
+  const view = topicView(d, topic.id, year);
+  const name = (historical ? view?.historicalLabel : view?.label) ?? topic.name;
   const subject = mixedSubjects && d.subjects.find(item => item.id === topic.subject);
   return subject ? `${name} · ${subject.code}` : name;
 }
@@ -219,7 +220,7 @@ export function markingTopicOptions(
   const managed = new Set(syllabus?.managed ?? []);
   return ordered.concat(topics.filter(topic => !offered.has(topic.id) && (
     topic.id === selected || (!managed.has(topic.id) && !d._syllabusTopicViews?.[topic.id])
-  )).map(topic => [topic.id, topicView(d, topic.id, year)?.historicalLabel ?? topic.name]));
+  )).map(topic => [topic.id, topicLabel(d, topic, false, year, true)]));
 }
 
 export function priorities(attempts: Attempt[], d: DB) {

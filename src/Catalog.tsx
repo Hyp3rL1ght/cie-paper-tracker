@@ -30,7 +30,6 @@ import {
   compareTopics,
   historicalTopic,
   topicLabel,
-  topicView,
 } from "./data";
 import { Modal, Field, Empty } from "./ui";
 type CatalogTable =
@@ -591,7 +590,7 @@ export function Settings({
                       <summary>Historical syllabus tags</summary>
                       <p className="sub">Existing question tags are kept. New questions use the current syllabus topics.</p>
                       <ul>{historicalTopics.map(topic => <li key={topic.id}>
-                        {topicView(d, topic.id)?.historicalLabel ?? topic.name} · {d.subjects.find(item => item.id === topic.subject)?.code}
+                        {topicLabel(d, topic, true, undefined, true)}
                       </li>)}</ul>
                     </details>
                   )}
