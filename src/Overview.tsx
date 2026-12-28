@@ -33,6 +33,7 @@ import {
   dateText,
   priorities,
   questions,
+  topicLabel,
 } from "./data";
 import { Select, pairs, Empty, Field } from "./ui";
 export function Heat({ items }: { items: Attempt[] }) {
@@ -205,11 +206,17 @@ export function Overview({
       );
     })
     .sort((a, b) => a.day.localeCompare(b.day));
+  const subjectCodes = new Map(d.subjects.map(item => [item.id, item.code]));
+  const paperYears = new Map(d.papers.map(paper => [paper.id, paper.year]));
   const m = summary(items, d),
     pr = priorities(items, d),
     rows = questions(items),
     possible = items.reduce((n, a) => n + (result(a, d).maximum || 0), 0),
     tagged = pr.reduce((n, r) => n + r.max, 0);
+  const displayedTopics = topics ? [...pr].sort((a, b) =>
+    (subjectCodes.get(a.topic.subject) ?? "").localeCompare(subjectCodes.get(b.topic.subject) ?? "") ||
+    a.order - b.order || a.label.localeCompare(b.label, undefined, { numeric: true }),
+  ) : pr;
   const exam = d.exams
     .filter((e) => e.day >= localDay() && (!subject || subject === e.subject))
     .sort((a, b) => a.day.localeCompare(b.day))[0];
@@ -406,7 +413,7 @@ export function Overview({
         <>
           <p className="sub">Completed attempts · Retakes included</p>
           <section className="panel">
-            <h2>Revision priorities</h2>
+            <h2>{topics ? "Topic performance" : "Revision priorities"}</h2>
             <p className="sub">
               {tagged} of {possible} possible marks tagged ·{" "}
               {percent(possible ? (100 * tagged) / possible : null)} coverage
@@ -418,7 +425,7 @@ export function Overview({
                     <tr>
                       {[
                         "Topic",
-                        "Syllabus version",
+                        ...(!subject ? ["Subject"] : []),
                         "Questions",
                         "Accuracy",
                         "Marks lost",
@@ -428,10 +435,10 @@ export function Overview({
                     </tr>
                   </thead>
                   <tbody>
-                    {pr.map((x) => (
-                      <tr key={x.topic.id}>
-                        <td>{x.topic.name}</td>
-                        <td>{x.topic.version}</td>
+                    {displayedTopics.map((x) => (
+                      <tr key={x.key}>
+                        <td>{x.label}</td>
+                        {!subject && <td>{subjectCodes.get(x.topic.subject)}</td>}
                         <td>{x.count}</td>
                         <td>{percent(x.accuracy)}</td>
                         <td>{x.lost}</td>
@@ -452,19 +459,22 @@ export function Overview({
               {rows
                 .filter((x) => x.r.topic)
                 .reverse()
-                .map(({ a, r, index }) => (
-                  <button
-                    className="listRow"
-                    key={a.id + index}
-                    onClick={() => edit(a)}
-                  >
-                    <span>
-                      {dateText(a.day)} · Q{r.label} ·{" "}
-                      {d.topics.find((t) => t.id === r.topic)?.name}
-                    </span>
-                    {r.earned} / {r.maximum}
-                  </button>
-                ))}
+                .map(({ a, r, index }) => {
+                  const topic = d.topics.find(t => t.id === r.topic);
+                  return (
+                    <button
+                      className="listRow"
+                      key={a.id + index}
+                      onClick={() => edit(a)}
+                    >
+                      <span>
+                        {dateText(a.day)} · Q{r.label} ·{" "}
+                        {topic && topicLabel(d, topic, !subject, paperYears.get(a.paper))}
+                      </span>
+                      {r.earned} / {r.maximum}
+                    </button>
+                  );
+                })}
               {!tagged && <Empty title="No topic history yet" />}
             </section>
           ) : (

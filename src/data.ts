@@ -67,8 +67,17 @@ export type DB = {
   thresholds: Threshold[];
   attempts: Attempt[];
   attachments: Attachment[];
+  _syllabusTopicViews?: Record<string, SyllabusTopicView[]>;
 };
-export type Table = keyof DB;
+type SyllabusTopicView = {
+  group: string;
+  label: string;
+  historicalLabel: string;
+  legacy: boolean;
+  order: number;
+  years: number[];
+};
+export type Table = Exclude<keyof DB, "_syllabusTopicViews">;
 export type Entity = DB[Table][number];
 export type Save = (
   table: Table,
@@ -174,21 +183,63 @@ export function questions(attempts: Attempt[]) {
     .filter((a) => a.status === "Completed" && a.mode !== "Quick")
     .flatMap((a) => a.rows.map((r, index) => ({ a, r, index })));
 }
+export function topicView(d: DB, topic: string, year?: number) {
+  const views = d._syllabusTopicViews?.[topic];
+  return views?.find(view => view.years.includes(year ?? 0)) ?? views?.[0];
+}
+
+export function historicalTopic(d: DB, topic: string) {
+  const views = d._syllabusTopicViews?.[topic];
+  return !!views?.length && views.every(view => view.legacy);
+}
+
+export function topicLabel(d: DB, topic: Topic, mixedSubjects: boolean, year?: number) {
+  const name = topicView(d, topic.id, year)?.label ?? topic.name;
+  const subject = mixedSubjects && d.subjects.find(item => item.id === topic.subject);
+  return subject ? `${name} · ${subject.code}` : name;
+}
+
+export function compareTopics(d: DB, left: Topic, right: Topic) {
+  const leftView = topicView(d, left.id), rightView = topicView(d, right.id);
+  return (d.subjects.find(subject => subject.id === left.subject)?.code ?? "").localeCompare(
+    d.subjects.find(subject => subject.id === right.subject)?.code ?? "",
+  ) || (leftView?.order ?? Infinity) - (rightView?.order ?? Infinity) ||
+    topicLabel(d, left, false).localeCompare(topicLabel(d, right, false), undefined, { numeric: true });
+}
+
+export function markingTopicOptions(
+  d: DB, topics: Topic[], syllabus: { managed: string[]; eligible: { id: string; label: string }[] } | null,
+  selected: string | null, year?: number,
+): [string, string][] {
+  const eligible = syllabus?.eligible ?? [];
+  const ids = new Set(topics.map(topic => topic.id));
+  const ordered: [string, string][] = eligible.filter(topic => ids.has(topic.id)).map(topic => [topic.id, topic.label]);
+  const offered = new Set(ordered.map(([id]) => id));
+  const managed = new Set(syllabus?.managed ?? []);
+  return ordered.concat(topics.filter(topic => !offered.has(topic.id) && (
+    topic.id === selected || (!managed.has(topic.id) && !d._syllabusTopicViews?.[topic.id])
+  )).map(topic => [topic.id, topicView(d, topic.id, year)?.historicalLabel ?? topic.name]));
+}
+
 export function priorities(attempts: Attempt[], d: DB) {
-  const rows = questions(attempts);
-  return d.topics
-    .map((topic) => {
-      const tagged = rows.filter((x) => x.r.topic === topic.id),
-        earned = tagged.reduce((n, x) => n + x.r.earned!, 0),
-        max = tagged.reduce((n, x) => n + x.r.maximum!, 0);
-      return {
-        topic,
-        count: tagged.length,
-        max,
-        lost: max - earned,
-        accuracy: max ? (earned / max) * 100 : null,
-      };
-    })
-    .filter((x) => x.count)
-    .sort((a, b) => b.lost - a.lost || (a.accuracy ?? 0) - (b.accuracy ?? 0));
+  const papers = new Map(d.papers.map(paper => [paper.id, paper.year]));
+  const topics = new Map(d.topics.map(topic => [topic.id, topic]));
+  const groups = new Map<string, { topic: Topic; label: string; order: number; count: number; max: number; lost: number }>();
+  for (const { a, r } of questions(attempts)) {
+    const topic = r.topic && topics.get(r.topic);
+    if (!topic) continue;
+    const view = topicView(d, topic.id, papers.get(a.paper));
+    const key = view?.group ?? topic.id;
+    const group = groups.get(key) ?? {
+      topic, label: view?.label ?? topic.name, order: view?.order ?? Infinity,
+      count: 0, max: 0, lost: 0,
+    };
+    group.count++;
+    group.max += r.maximum ?? 0;
+    group.lost += (r.maximum ?? 0) - (r.earned ?? 0);
+    groups.set(key, group);
+  }
+  return [...groups].map(([key, group]) => ({
+    ...group, key, accuracy: group.max ? 100 * (group.max - group.lost) / group.max : null,
+  })).sort((a, b) => b.lost - a.lost || (a.accuracy ?? 0) - (b.accuracy ?? 0) || a.order - b.order);
 }

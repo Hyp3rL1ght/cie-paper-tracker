@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Subject, Topic } from "./data";
-import type { SyllabusPlan, SyllabusSelection, SyllabusService, SyllabusTopics } from "./repository";
+import type { Subject } from "./data";
+import type { SyllabusPlan, SyllabusSelection, SyllabusService } from "./repository";
 import { Field } from "./ui";
 
 export function SyllabusSetup({ subject, service, close }: {
@@ -124,7 +124,7 @@ export function SyllabusSetup({ subject, service, close }: {
                 });
               }}>
                 <option value="">Leave for review</option>
-                {row.candidates.map(topic => <option key={topic.id} value={topic.id} disabled={Object.entries(choices).some(([node, id]) => node !== row.node && id === topic.id)}>{topic.name} · {topic.version}</option>)}
+                {row.candidates.map(topic => <option key={topic.id} value={topic.id} disabled={Object.entries(choices).some(([node, id]) => node !== row.node && id === topic.id)}>{topic.name}{row.candidates?.some(other => other.id !== topic.id && other.name === topic.name) ? ` · ${topic.version}` : ""}</option>)}
               </select> : <p className="sub">The matching local topic is already linked to another entry.</p>}
             </Field>
           ))}
@@ -138,18 +138,4 @@ export function SyllabusSetup({ subject, service, close }: {
       </>}
     </div>
   );
-}
-
-export function markingTopicOptions(
-  topics: Topic[], syllabus: SyllabusTopics | null, selected: string | null,
-): [string, string][] {
-  const fallback = topics.filter(topic => topic.id === selected ||
-    !syllabus?.managed.includes(topic.id));
-  const eligible = syllabus?.eligible ?? [];
-  const ids = new Set(topics.map(topic => topic.id));
-  const ordered: [string, string][] = eligible
-    .filter(topic => ids.has(topic.id))
-    .map(topic => [topic.id, topic.label]);
-  return ordered.concat(fallback.filter(topic => !eligible.some(official => official.id === topic.id))
-    .map(topic => [topic.id, topic.name + " · " + topic.version]));
 }

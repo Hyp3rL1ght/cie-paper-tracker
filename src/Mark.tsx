@@ -12,10 +12,10 @@ import {
   result,
   info,
   percent,
+  markingTopicOptions,
 } from "./data";
 import { Empty, Field, Select, pairs } from "./ui";
 import { Editor } from "./Catalog";
-import { markingTopicOptions } from "./SyllabusSetup";
 import type { SyllabusTopics } from "./repository";
 export function MarkPage({
   d,
@@ -383,9 +383,11 @@ function MarkForm({
                         value={v.topic || ""}
                         onChange={(t) => row(i, { topic: t || null })}
                         items={markingTopicOptions(
+                          d,
                           syllabus && !loadedTopics ? subjectTopics.filter(t => t.id === v.topic) : subjectTopics,
                           loadedTopics?.topics ?? null,
                           v.topic,
+                          p?.year,
                         )}
                       />
                       {loadedTopics?.error && <small role="alert">Syllabus filter unavailable. {loadedTopics.error}</small>}

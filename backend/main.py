@@ -117,7 +117,11 @@ def state_with_versions():
                 (dataset, epoch),
             )
         }
-        return dict(store.snapshot(db), _deleteVersions=versions)
+        return dict(
+            store.snapshot(db),
+            _deleteVersions=versions,
+            _syllabusTopicViews=syllabus.topic_views(db),
+        )
 
 
 def record_version(epoch, revision):

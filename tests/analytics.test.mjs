@@ -1,12 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { result, summary, questions, priorities, blank } from "../src/data.ts";
+import { result, summary, questions, priorities, blank, markingTopicOptions, topicLabel } from "../src/data.ts";
 
 const d = {
   thresholds: [
     { paper: "variant-12", verified: true, bounds: { A: 8, C: 6, E: 4 } },
   ],
   topics: [{ id: "t" }],
+  papers: [],
 };
 const a = {
   ...blank("variant-12"),
@@ -97,4 +98,40 @@ test("saved official thresholds recalculate existing attempts and require the of
   assert.equal(summary([a], withThresholds).grade, "A");
   assert.equal(result({ ...a, maximum: 11 }, withThresholds).grade, null);
   assert.equal(summary([], withThresholds).count, 0);
+});
+
+test("historical subtopic marks roll up to the main heading and the saved tag stays selectable", () => {
+  const subject = { id: "physics", code: "9702" };
+  const main = { id: "main", name: "1 Physical quantities and units", subject: subject.id, version: "9702-2028-2030" };
+  const legacy = { id: "legacy", name: "1.2 SI units", subject: subject.id, version: main.version };
+  const custom = { id: "custom", name: "Experimental review", subject: subject.id, version: "School notes" };
+  const view = { group: "physics/9702-2028-2030/1", label: "1. Physical quantities and units", years: [2028], order: 0 };
+  const workspace = {
+    ...d,
+    subjects: [subject],
+    topics: [main, legacy, custom],
+    papers: [{ id: a.paper, year: 2028 }],
+    _syllabusTopicViews: {
+      main: [{ ...view, historicalLabel: view.label, legacy: false }],
+      legacy: [{ ...view, historicalLabel: legacy.name, legacy: true }],
+    },
+  };
+  const rows = [
+    { label: "1", topic: legacy.id, earned: 2, maximum: 4 },
+    { label: "2", topic: main.id, earned: 1, maximum: 2 },
+    { label: "3", topic: custom.id, earned: 1, maximum: 1 },
+  ];
+  const result = priorities([{ ...a, mode: "Detailed", rows }], workspace);
+  assert.equal(result.length, 2);
+  const [group] = result;
+  assert.deepEqual([group.label, group.count, group.max, group.lost, group.accuracy], [view.label, 2, 6, 3, 50]);
+  assert.deepEqual(rows.map(row => row.topic), ["legacy", "main", "custom"]);
+  assert.equal(topicLabel(workspace, legacy, true, 2028), view.label + " · 9702");
+  const eligibility = { managed: ["main", "legacy"], eligible: [{ id: "main", label: view.label }] };
+  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, eligibility, null), [
+    ["main", view.label], ["custom", custom.name],
+  ]);
+  assert.deepEqual(markingTopicOptions(workspace, workspace.topics, eligibility, "legacy"), [
+    ["main", view.label], ["legacy", legacy.name], ["custom", custom.name],
+  ]);
 });

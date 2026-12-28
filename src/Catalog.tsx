@@ -27,6 +27,10 @@ import {
   info,
   id,
   localDay,
+  compareTopics,
+  historicalTopic,
+  topicLabel,
+  topicView,
 } from "./data";
 import { Modal, Field, Empty } from "./ui";
 type CatalogTable =
@@ -67,16 +71,8 @@ export function describe(d: DB, k: Table, r: Entity): string {
     }
     case "subjects":
       return "code" in r ? r.code + " · " + r.name : "";
-    case "topics": {
-      const t = r as DB["topics"][number];
-      return (
-        t.name +
-        " · " +
-        d.subjects.find((s) => s.id === t.subject)?.code +
-        " · " +
-        t.version
-      );
-    }
+    case "topics":
+      return topicLabel(d, r as DB["topics"][number], true);
     case "exams": {
       const e = r as DB["exams"][number];
       return e.name + " · " + e.day;
@@ -511,6 +507,9 @@ export function Settings({
     [setupSubject, setSetupSubject] = useState<string>();
   const {pairing, syllabus} = useServices();
   const subject = d.subjects.find(row => row.id === setupSubject);
+  const orderedTopics = [...d.topics].sort((a, b) => compareTopics(d, a, b));
+  const currentTopics = orderedTopics.filter(topic => !historicalTopic(d, topic.id));
+  const historicalTopics = orderedTopics.filter(topic => historicalTopic(d, topic.id));
   const groups = [
     ["subjects", "Subjects", "Syllabus codes and subject names", BookOpen],
     [
@@ -519,7 +518,7 @@ export function Settings({
       "Paper components and AS / A2 stage",
       Layers,
     ],
-    ["topics", "Syllabus topics", "Topic lists by syllabus version", Tags],
+    ["topics", "Syllabus topics", "Manage main syllabus topics and custom tags", Tags],
     [
       "thresholds",
       "Grade thresholds",
@@ -564,7 +563,7 @@ export function Settings({
               ) : (
                 <>
                   {k === "thresholds" && <AutomaticThresholdSetting />}
-                  {d[k].map((r) => (
+                  {(k === "topics" ? currentTopics : d[k]).map((r) => (
                     <div className="listRow" key={r.id}>
                       <span>{describe(d, k, r)}</span>
                       <div className="actions">
@@ -587,7 +586,16 @@ export function Settings({
                   {k === "subjects" && syllabus && subject && (
                     <SyllabusSetup key={subject.id} subject={subject} service={syllabus} close={() => setSetupSubject(undefined)} />
                   )}
-                  {!d[k].length && (
+                  {k === "topics" && historicalTopics.length > 0 && (
+                    <details>
+                      <summary>Historical subtopic tags</summary>
+                      <p className="sub">Existing question tags are kept. New questions use the main syllabus topics.</p>
+                      <ul>{historicalTopics.map(topic => <li key={topic.id}>
+                        {topicView(d, topic.id)?.historicalLabel ?? topic.name} · {d.subjects.find(item => item.id === topic.subject)?.code}
+                      </li>)}</ul>
+                    </details>
+                  )}
+                  {!(k === "topics" ? currentTopics : d[k]).length && (
                     <Empty title={"No " + title.toLowerCase() + " yet"} />
                   )}
                   <button

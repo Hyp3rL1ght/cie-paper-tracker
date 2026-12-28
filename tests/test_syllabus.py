@@ -65,10 +65,22 @@ class SyllabusTest(unittest.TestCase):
 
     def test_offline_population_for_all_subjects(self):
         self.assertEqual(len(main.syllabus_options()["subjects"]), 5)
-        for code in self.subjects:
-            for stage in ("AS", "A2"):
+        expected = {
+            "9702": ([*map(str, range(1, 12)), "p3"], [*map(str, range(12, 26)), "p5"]),
+            "9701": ([*map(str, range(1, 23)), "p3"], [*map(str, range(23, 38)), "p5"]),
+            "9709": (["1", "2"], ["3", "5"]),
+            "9231": (["1", "3"], ["2", "4"]),
+            "9618": ([*map(str, range(1, 13))], [*map(str, range(13, 21))]),
+        }
+        for code, (as_topics, a2_topics) in expected.items():
+            uid = UUID(self.subjects[code])
+            for stage, keys in (("AS", as_topics), ("A2", a2_topics)):
                 selection = self.selection(code, stage=stage)
-                self.assertGreater(self.apply(code, selection)["added"], 0)
+                plan = main.preview_syllabus(uid, selection)
+                self.assertEqual(
+                    [row["node"] for row in plan["rows"]], keys, (code, stage)
+                )
+                self.assertEqual(self.apply(code, selection)["added"], len(keys))
                 self.assertEqual(self.apply(code, selection)["added"], 0)
         earlier = self.selection("9709", year=2027)
         self.assertEqual(self.apply("9709", earlier)["added"], 0)
@@ -83,14 +95,33 @@ class SyllabusTest(unittest.TestCase):
     def test_review_preserves_names_uuids_and_marking(self):
         subject = self.subjects["9709"]
         matched = self.create(
-            "topics", subject=subject, version="2028", name="Quadratics"
+            "topics",
+            subject=subject,
+            version="2028",
+            name="1 Pure Mathematics 1 (for Paper 1)",
         )
         review = self.create(
-            "topics", subject=subject, version="School notes", name="Functions"
+            "topics",
+            subject=subject,
+            version="School notes",
+            name="Pure Mathematics 2 (for Paper 2)",
         )
         custom = self.create(
             "topics", subject=subject, version="School notes", name="Revision questions"
         )
+        legacy = self.create(
+            "topics", subject=subject, version="2028", name="1.1 Quadratics"
+        )
+        with store.database() as db:
+            db.execute(
+                "INSERT INTO syllabus_links VALUES (?,?,?,?)",
+                (
+                    subject,
+                    syllabus.edition_for("9709", 2028)["edition"],
+                    "1.1",
+                    legacy["id"],
+                ),
+            )
         component = self.create(
             "components", subject=subject, stage="AS", name="1", variant="2"
         )
@@ -103,18 +134,18 @@ class SyllabusTest(unittest.TestCase):
             day="2026-12-28",
             mode="Detailed",
             status="Completed",
-            rows=[{"label": "1", "earned": 2, "maximum": 3, "topic": matched["id"]}],
+            rows=[{"label": "1", "earned": 2, "maximum": 3, "topic": legacy["id"]}],
         )
         selection = self.selection("9709")
         plan = main.preview_syllabus(UUID(subject), selection)
         self.assertEqual(
-            next(r["action"] for r in plan["rows"] if r["node"] == "1.1"), "link"
+            next(r["action"] for r in plan["rows"] if r["node"] == "1"), "link"
         )
         self.assertEqual(
-            next(r["action"] for r in plan["rows"] if r["node"] == "1.2"), "review"
+            next(r["action"] for r in plan["rows"] if r["node"] == "2"), "review"
         )
         self.assertEqual(
-            self.apply("9709", selection, {"1.2": review["id"]})["linked"], 2
+            self.apply("9709", selection, {"2": review["id"]})["linked"], 2
         )
         with self.assertRaises(HTTPException) as caught:
             main.apply_syllabus(
@@ -124,29 +155,41 @@ class SyllabusTest(unittest.TestCase):
         self.assertEqual(caught.exception.status_code, 409)
         state = main.state()
         self.assertEqual(state["attempts"], [attempt])
-        self.assertTrue(all(t in state["topics"] for t in (matched, review, custom)))
-        result = main.syllabus_for_paper(UUID(paper["id"]))["topics"]
-        self.assertEqual(
-            [
-                item["id"]
-                for item in result["eligible"]
-                if item["key"] in ("1.1", "1.2")
-            ],
-            [matched["id"], review["id"]],
-        )
         self.assertTrue(
-            all(item["key"].split(".")[0] == "1" for item in result["eligible"])
+            all(t in state["topics"] for t in (matched, review, custom, legacy))
         )
+        self.assertEqual(self.apply("9709", selection)["added"], 0)
+        result = main.syllabus_for_paper(UUID(paper["id"]))["topics"]
+        self.assertEqual([item["id"] for item in result["eligible"]], [matched["id"]])
+        self.assertEqual(
+            result["eligible"][0]["label"], "1. Pure Mathematics 1 (for Paper 1)"
+        )
+        self.assertIn(legacy["id"], result["managed"])
+        views = main.state_with_versions()["_syllabusTopicViews"]
+        self.assertTrue(views[legacy["id"]][0]["legacy"])
+        self.assertEqual(
+            views[legacy["id"]][0]["group"], views[matched["id"]][0]["group"]
+        )
+        self.assertNotIn(custom["id"], views)
+        with store.database() as db:
+            payload = transfer.backup(db)
+            self.assertTrue(
+                any(
+                    link["topic"] == legacy["id"]
+                    for link in payload["syllabus"]["links"]
+                )
+            )
+            self.assertEqual(recovery.stage(payload)[0]["attempts"], [attempt])
 
     def test_computing_paper_four_and_physics_practical(self):
         for code, number, ineligible, eligible in [
             (
                 "9618",
                 "4",
-                {"18", "20.1/low-level", "20.1/declarative"},
-                {"19", "20.1/oop"},
+                {"18", "20.1", "20.1/low-level", "20.1/declarative"},
+                {"19", "20"},
             ),
-            ("9702", "3", {"1", "12", "p5"}, {"p3", "p3/data"}),
+            ("9702", "3", {"1", "12", "p5", "p3/data"}, {"p3"}),
         ]:
             for stage in ("AS", "A2"):
                 self.apply(code, self.selection(code, stage=stage))
