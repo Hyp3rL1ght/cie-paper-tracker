@@ -123,6 +123,7 @@ def topic_views(db):
             views.setdefault(topic, []).append(
                 {
                     "group": f"{subject}/{edition}/{target['key']}",
+                    "edition": edition,
                     "label": display_label(code, target, nodes),
                     "historicalLabel": display_label(code, node, nodes),
                     "context": parent["title"]

@@ -1,5 +1,6 @@
 import { useServices } from "./Services";
 import { ThresholdLookup } from "./ThresholdLookup";
+import { ErrorTypeField } from "./ErrorTypeField";
 import { useEffect, useRef, useState } from "react";
 import { Check, Plus, Trash2, Save as Disk, PencilLine } from "lucide-react";
 import {
@@ -398,16 +399,14 @@ function MarkForm({
                       {syllabus && !loadedTopics && <small>Loading syllabus topics…</small>}
                       {loadedTopics?.error && <small role="alert">Syllabus filter unavailable. {loadedTopics.error}</small>}
                     </Field>
-                    <Field label="Mistake category">
-                      <input
-                        list="categories"
-                        maxLength={120}
-                        value={v.category || ""}
-                        onChange={(e) =>
-                          row(i, { category: e.target.value || null })
-                        }
-                      />
-                    </Field>
+                    {local ? (
+                      <Field label="Mistake category">
+                        <input list="categories" maxLength={120} value={v.category || ""}
+                          onChange={(e) => row(i, { category: e.target.value || null })} />
+                      </Field>
+                    ) : (
+                      <ErrorTypeField category={v.category} onChange={category => row(i, { category })} />
+                    )}
                   </div>
                   {local ? (
                     <Field label="Mistake note">

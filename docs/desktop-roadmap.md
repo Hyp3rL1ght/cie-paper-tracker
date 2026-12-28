@@ -5,8 +5,9 @@ The default branch, `public/desktop`, starts at `bc242ec`, the host-verified And
 1. **Docker-free desktop operation.** Add native startup, automated project dependency setup and a GitHub clone-and-run workflow. Keep Docker optional.
 2. **Desktop distribution.** Prioritise Windows, then macOS and Linux, with minimal installation steps.
 3. **Automatic topic population.** Use a versioned syllabus catalogue to populate topics by subject in official syllabus order.
-4. **Error Log.** Add multiline question notes and compile them into a filterable desktop view in syllabus order. PDF export is deferred.
+4. **Error Log.** Compile lost marks and multiline question notes in syllabus order. Support optional error classification and offline PDF and Markdown exports.
 5. **Classmate beta.** Gather feedback from classmates using the desktop build.
+6. **UI/UX polish.** Add application-wide light, dark and system-default theme preferences. Persist the preference and apply changes immediately across pages, charts, dialogs, and navigation. Verify contrast, focus visibility and accessible states in each theme. Keep PDF exports printer-friendly across themes.
 
 Automatic synchronisation, handwritten notes and further Android work are deferred. Stages 8.4 and 8.5 remain pending. [Android resumption instructions](android-roadmap.md#resuming-android)
 
@@ -77,4 +78,9 @@ Firefox on Linux verified marking, draft restart, attempt links, source deletion
 
 The marking picker now offers all populated topics for the subject's edition, including on older papers. Mathematics and Further Mathematics show unnumbered subtopic titles and use paper headings to distinguish repeated titles. Linux Firefox verified both subjects with disposable data, including topic changes reflected in Topics, Analytics and Error Log.
 
-- [ ] PDF export, handwritten or image notes, rich text and automatic mistake analysis.
+Desktop classification uses the existing question category string. Legacy custom labels appear under Other. PDF and Markdown share a single report with scope, filters, optional counts and notes-only selection. PDF uses pinned pdfmake and local fonts, so a normal incremental update installs the dependency and rebuilds the frontend. The SQLite schema and portable backup format need no changes.
+
+Linux Firefox verified direct downloads in both formats for all three scopes. The reports matched on counts, topic order and question details. Long notes wrapped over numbered A4 pages, and the browser used only local resources. An isolated incremental update installed the dependency and retained saved classifications at schema 5.
+
+- [ ] Native Windows and macOS smoke checks for download handling, PDF viewing, and the dependency update.
+- [ ] Handwritten or image notes, rich text, automatic mistake analysis, and application theme switching.

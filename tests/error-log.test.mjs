@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compileErrorLog, filterErrorLog } from "../src/errorLog.ts";
+import { errorType, errorTypeLabel } from "../src/errorTypes.ts";
+import { errorLogMarkdown, prepareErrorLogReport } from "../src/errorLogReport.ts";
 
 const topics = [
   { id: "second", name: "Acceleration" },
@@ -11,7 +13,7 @@ const view = (group, label, order, historicalLabel = label) => ({
   group, label, order, historicalLabel, years: [2028],
 });
 const row = (note, topic, earned = 2) => ({ label: "2(a)(i)", note, topic, earned, maximum: 2 });
-const attempt = (id, rows, paper = "physics", status = "Completed") => ({ id, paper, rows, status });
+const attempt = (id, rows, paper = "physics", status = "Completed") => ({ id, paper, rows, status, day: "2028-06-01" });
 const d = {
   subjects: [{ id: "phy", name: "Physics", code: "9702" }, { id: "math", name: "Mathematics", code: "9709" }],
   components: [
@@ -129,4 +131,56 @@ test("same-titled syllabus topics remain distinguishable and filter separately",
     "Differentiation · Pure Mathematics 1", "Differentiation · Pure Mathematics 3",
   ]);
   assert.deepEqual(filterErrorLog(groups, "paper-three", "", "").map(group => group.entries[0].note), ["Another method"]);
+});
+
+test("the error filter preserves standard, legacy and unclassified values", () => {
+  const legacy = "Careless error";
+  assert.equal(errorType(legacy), "Other");
+  assert.equal(errorTypeLabel(legacy), "Other (Careless error)");
+  assert.equal(errorTypeLabel(null), null);
+  const attempts = [attempt("original", [
+    { ...row("", null, 0), category: "Conceptual error" },
+    { ...row("Recheck", null), category: legacy },
+    row("", null, 1),
+  ])];
+  const groups = compileErrorLog({ ...d, attempts }, "");
+  for (const [filter, index] of [["Conceptual error", 0], ["Other", 1], ["Unclassified", 2]]) {
+    const [entry] = filterErrorLog(groups, "", "", "", "all", filter)[0].entries;
+    assert.equal(entry.index, index);
+  }
+  assert.equal(attempts[0].rows[1].category, legacy);
+});
+
+test("export scopes, notes-only option, ordering and summary share one prepared report", () => {
+  const fullNote = "Check α and café\n~~ Markdown * and <tags>\n~~~\nLast line";
+  const workspace = {
+    ...d,
+    attempts: [
+      ...d.attempts,
+      { ...attempt("more", [row("", "first", 0), row(fullNote, null)]), day: "2028-06-05" },
+    ],
+  };
+  const visible = filterErrorLog(compileErrorLog(workspace, "phy"), "first-group", "12", "conversion");
+  const prepare = (scope, summary = true, notesOnly = false, selected = "phy") => prepareErrorLogReport(
+    workspace, visible, selected, ["Search notes: conversion"], { scope, summary, notesOnly }, undefined, "2028-12-28",
+  );
+  const filtered = prepare("filtered");
+  assert.equal(filtered.count, 2);
+  assert.deepEqual(filtered.summary, ["Unique question entries: 2", "Total marks lost: 0", "Represented topics: 1"]);
+  assert.equal(filtered.subjects[0].topics[0].entries[1].details[0], "Attempt 2 · 2028-06-01 · Completed");
+  const subject = prepare("subject");
+  assert.deepEqual(subject.subjects[0].topics.map(topic => topic.label), ["Units", "Acceleration", "Untagged"]);
+  assert.equal(subject.count, 7);
+  assert.ok(subject.metadata.includes("Page filters: Not applied"));
+  assert.equal(prepare("subject", true, false, "").count, 0);
+  const all = prepare("all", false, true);
+  assert.equal(all.count, 7);
+  assert.deepEqual(all.summary, []);
+  assert.deepEqual(all.subjects.map(section => section.label), ["Mathematics (9709)", "Physics (9702)"]);
+  assert.equal(all.filename, "cie-error-log-all-subjects-2028-12-28");
+  assert.ok(errorLogMarkdown(all).includes(`~~~~text\n${fullNote}\n~~~~`));
+  assert.match(errorLogMarkdown(subject), /_No notes added_/);
+  assert.match(errorLogMarkdown(subject), /## Summary/);
+  assert.doesNotMatch(errorLogMarkdown(all), /## Summary/);
+  assert.match(errorLogMarkdown(prepare("all")), /Marks lost: Unavailable/);
 });

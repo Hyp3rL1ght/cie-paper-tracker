@@ -254,7 +254,19 @@ In **Mark paper**, choose Detailed or Partial tracking and expand **Notes** unde
 
 Open **Error Log** to review questions that lost marks or have notes, including questions from saved drafts and retakes. Marks lost are shown when both marks are recorded and valid. Filter by subject, topic, component/variant or whether an entry has a note. Search matches note text. Topic sections follow the linked syllabus catalogue order. Custom topics follow the catalogue topics for their subject, and untagged entries appear at the end. Historical syllabus tags use the same topic grouping as Analytics. Click the paper reference to open that specific attempt. Each question contributes at most one entry. If you switch an attempt to Quick totals, its saved question entries remain visible in the log. Switch back to Detailed or Partial tracking to edit them.
 
-Question notes use the existing attempt format. Older records with an empty or absent note still open normally, and ordinary [desktop updates](#update-a-desktop-checkout) need no additional database migration for this feature. Full backups preserve the notes and syllabus links. For a verification run, launch with `./start.sh --data-dir /path/to/disposable-workspace --port 8082`, enter multiline notes on two attempts of the same paper, then stop with Ctrl+C and restart with the same options. Check the notes and links in Error Log, export a full backup and restore it into a separate disposable workspace.
+**Error type** is optional. Choose a preset, use **Other** for a custom label, or choose **Unclassified** to clear it. Legacy custom values open under **Other** with their text intact. In Error Log, the **Other** filter includes all custom labels.
+
+### Export the Error Log
+
+Choose **Export**, then PDF or Markdown. **Current filtered results** applies the page filters. **Entire selected subject** requires a subject on the page and exports all its entries. **All subjects** exports the workspace grouped by subject. The two broader scopes ignore the page filters. The export dialog's summary and notes-only options apply to every scope. Check the unique entry count and choose **Download**. Exports use the current saved data and leave the study workspace untouched.
+
+Both formats share topic ordering, retake identification and statistics. Untagged questions appear last under each subject, and the represented-topic count excludes untagged questions. Total marks lost uses recorded, valid marks. PDF output is A4 portrait with page numbers. Markdown preserves the complete UTF-8 note as literal text, including multiline formatting.
+
+PDF generation uses [pdfmake 0.3.16](https://github.com/bpampuch/pdfmake/releases/tag/0.3.16) and bundled DejaVu Sans fonts, loaded only for PDF exports. No additional executable or runtime internet connection is required. The PDF font covers Latin, Greek, Cyrillic and many mathematical symbols. Characters outside its coverage are displayed as Unicode code points in the PDF. Use Markdown for the original characters in scripts or symbols the font does not cover.
+
+Question notes and error types use the existing attempt format. Full backups preserve both and the syllabus links. Run the normal [desktop update](#update-a-desktop-checkout) to install the pinned frontend dependency and rebuild. There is no database migration for this feature. On a system with no npm cache, the update needs internet access for the dependency install. Exports work offline after the update.
+
+For a verification run, start with `./start.sh --data-dir /path/to/disposable-workspace --port 8082` and record two attempts of one paper. Give one full-mark question a multiline note and one lower-scoring question a classification with no note. Restart, check both entries, export both formats under identical settings and compare counts and content. Follow [Back up and restore](#back-up-and-restore) to restore a full backup into a separate disposable workspace.
 
 ## Calculation conventions
 

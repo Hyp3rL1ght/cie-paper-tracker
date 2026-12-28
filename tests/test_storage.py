@@ -76,8 +76,20 @@ class WorkspaceTest(unittest.TestCase):
     def test_question_notes_restart_and_portable_restore(self):
         note = "Check the units.\nTry the alternative method."
         rows = [
-            {"label": "2(a)(i)", "earned": 3, "maximum": 3, "note": note},
-            {"label": "2(a)(ii)", "earned": 1, "maximum": 3, "topic": self.topic["id"]},
+            {
+                "label": "2(a)(i)",
+                "earned": 3,
+                "maximum": 3,
+                "note": note,
+                "category": "Careless error",
+            },
+            {
+                "label": "2(a)(ii)",
+                "earned": 1,
+                "maximum": 3,
+                "topic": self.topic["id"],
+                "category": "Calculation error",
+            },
         ]
         draft = self.attempt(mode="Detailed", rows=rows)
         restarted = subprocess.check_output(
@@ -100,14 +112,25 @@ class WorkspaceTest(unittest.TestCase):
 
         completed = edit(draft, status="Completed")
         self.assertEqual(completed["rows"], draft["rows"])
-        revised = edit(completed, rows=[rows[0], {**rows[1], "note": "Show working."}])
+        revised = edit(
+            completed,
+            rows=[
+                rows[0],
+                {**rows[1], "note": "Show working.", "category": "Wrong sign in Δp"},
+            ],
+        )
         with self.assertRaises(ValidationError):
             edit(revised, rows=[{**rows[0], "note": "x" * 4001}])
         with store.database() as db:
             snapshot = json.loads(json.dumps(transfer.backup(db)))
 
-        cleared = edit(revised, rows=[{**rows[0], "note": ""}, rows[1]])
+        cleared = edit(
+            revised, rows=[{**rows[0], "note": "", "category": None}, rows[1]]
+        )
         self.assertEqual([row["note"] for row in cleared["rows"]], ["", ""])
+        self.assertEqual(
+            [row["category"] for row in cleared["rows"]], [None, "Calculation error"]
+        )
         with (
             tempfile.TemporaryDirectory() as destination,
             patch.object(store, "ROOT", Path(destination)),

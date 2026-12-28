@@ -80,7 +80,7 @@ export interface SyllabusService {
       routes: Record<SyllabusSelection["stage"], number[][]>;
       sources: { url: string; update: string | null; revision: number; years: number[] }[];
     }[]>;
-    selections: (SyllabusSelection & { subject: string })[];
+    selections: (SyllabusSelection & { subject: string; edition: string })[];
   }>;
   preview(subject: string, selection: SyllabusSelection): Promise<SyllabusPlan>;
   apply(subject: string, selection: SyllabusSelection & { revision: string; choices: Record<string, string> }): Promise<{ added: number; linked: number; unresolved: number }>;

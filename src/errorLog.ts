@@ -1,4 +1,5 @@
 import { info, syllabusTopicLabel, topicView, type Attempt, type DB, type Row } from "./data.ts";
+import { errorType, type ErrorType } from "./errorTypes.ts";
 
 type Entry = {
   attempt: Attempt;
@@ -8,8 +9,14 @@ type Entry = {
   marksLost: number | null;
   paperCode: string;
   component: string;
+  attemptNumber: number;
+  examYear: number;
+  stage: string;
   session: string;
   subject: string;
+  subjectCode: string;
+  subjectId: string;
+  edition?: string;
   topic: string | null;
 };
 
@@ -35,11 +42,14 @@ export function compileErrorLog(d: DB, subject: string) {
   const papers = new Map(d.papers.map(paper => [paper.id, paper]));
   const topics = new Map(d.topics.map(topic => [topic.id, topic]));
   const groups = new Map<string, Group>();
+  const attemptCounts = new Map<string, number>();
   for (const attempt of d.attempts) {
     const paper = papers.get(attempt.paper);
     if (!paper) continue;
-    const { s, code } = info(d, paper);
+    const { c, s, code } = info(d, paper);
     if (subject && s.id !== subject) continue;
+    const attemptNumber = (attemptCounts.get(paper.id) ?? 0) + 1;
+    attemptCounts.set(paper.id, attemptNumber);
     attempt.rows.forEach((row, index) => {
       const note = row.note?.trim() ? row.note : "";
       const lost = marksLost(row);
@@ -60,8 +70,9 @@ export function compileErrorLog(d: DB, subject: string) {
       }
       group.entries.push({
         attempt, row, index, note, marksLost: lost, paperCode: code, component: paper.component,
-        session: `${paper.session} ${paper.year}`,
-        subject: s.name, topic: syllabusTopicLabel(view, true) ?? topic?.name ?? null,
+        attemptNumber, examYear: paper.year, stage: c.stage,
+        session: `${paper.session} ${paper.year}`, subject: s.name, subjectCode: s.code, subjectId: s.id,
+        edition: view?.edition, topic: syllabusTopicLabel(view, true) ?? topic?.name ?? null,
       });
     });
   }
@@ -73,6 +84,7 @@ export function compileErrorLog(d: DB, subject: string) {
 
 export function filterErrorLog(
   groups: Group[], topic: string, component: string, search: string, notes: NotesFilter = "all",
+  classification: ErrorType | "all" = "all",
 ) {
   const term = search.trim().toLowerCase();
   return groups
@@ -81,6 +93,7 @@ export function filterErrorLog(
       ...group,
       entries: group.entries.filter(entry =>
         (!component || entry.component === component) &&
+        (classification === "all" || errorType(entry.row.category) === classification) &&
         (notes === "all" || Boolean(entry.note) === (notes === "with")) &&
         entry.note.toLowerCase().includes(term)),
     }))

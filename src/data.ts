@@ -70,6 +70,7 @@ export type DB = {
   _syllabusTopicViews?: Record<string, SyllabusTopicView[]>;
 };
 type SyllabusTopicView = {
+  edition?: string;
   group: string;
   label: string;
   historicalLabel: string;
