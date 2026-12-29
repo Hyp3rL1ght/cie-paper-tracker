@@ -8,6 +8,58 @@ const formula = (tex, kind = "inline") => ({
   kind, tex, raw: kind === "inline" ? `$${tex}$` : `$$${tex}$$`,
 });
 
+test("the exact calligraphic reproduction renders on the first conversion and on repeated cache hits", () => {
+  const source = String.raw`$V = \mathcal{E} - Ir$
+
+Terminal p.d. is $V = \mathcal{E} - Ir$
+
+Terminal p.d. is $V = \mathcal{E} - Ir$.`;
+  const parts = noteMathParts(source);
+  assert.equal(parts.map(part => part.raw).join(""), source);
+  const rendered = renderNoteMath(parts);
+  const equations = rendered.filter(part => part.kind === "inline");
+  assert.equal(equations.length, 3);
+  assert.ok(equations[0].vector?.body.includes("<path "));
+  assert.ok(equations.every(part => part.vector === equations[0].vector));
+  assert.deepEqual(renderNoteMath(parts), rendered);
+  const scriptE = equationSvg(formula(String.raw`\mathcal{E}`));
+  assert.ok(scriptE);
+  assert.notEqual(scriptE.width, equationSvg(formula("E")).width);
+  assert.ok(equationSvg(formula(String.raw`\mathcal{E}`, "display"), true));
+
+  const pdf = layoutMathNote(rendered, text => text, text => text.length * 5)
+    .map(block => block.content.svg ?? "").join("\n");
+  assert.equal(pdf.split(equations[0].vector.body.replaceAll("currentColor", "#202020")).length - 1, 3);
+  assert.match(pdf, /Terminal p\.d\. is/);
+  assert.doesNotMatch(pdf, /could not be rendered|\\mathcal/);
+  assert.equal(noteMarkdown(source).split(String.raw`$V = \mathcal{E} - Ir$`).length - 1, 3);
+});
+
+test("simple standalone lines and several punctuation-delimited inline equations render", () => {
+  for (const source of [`$x^2$
+
+$y^2$
+
+$z^2$`, String.raw`Find $x^2$, then ($\mathcal{E}$) and $y^2$.`]) {
+    const equations = renderNoteMath(noteMathParts(source)).filter(part => part.kind === "inline");
+    assert.equal(equations.length, 3);
+    assert.ok(equations.every(part => part.vector?.body.includes("<path ")));
+  }
+});
+
+test("invalid input does not affect subsequent inline, display, or chemical equations", () => {
+  const invalid = String.raw`$\unknown{x}$`;
+  const source = `${invalid}. Use ${formula(String.raw`V=\mathcal{E}-Ir`).raw}, then $$V=IR$$ and ${formula(String.raw`\ce{2 H2 + O2 -> 2 H2O}`, "display").raw}.`;
+  const rendered = renderNoteMath(noteMathParts(source));
+  const equations = rendered.filter(part => part.kind !== "text");
+  assert.deepEqual(equations.map(part => Boolean(part.vector)), [false, true, true, true]);
+  const pdf = layoutMathNote(rendered, text => text, text => text.length * 5)
+    .map(block => block.content.svg ?? "").join("\n");
+  assert.equal(pdf.split("Equation could not be rendered").length - 1, 1);
+  assert.ok(pdf.includes(invalid));
+  assert.ok(equations.slice(1).every(part => pdf.includes(part.vector.body.replaceAll("currentColor", "#202020"))));
+});
+
 test("recognized delimiters preserve original TeX and mixed multiline prose", () => {
   const integral = String.raw`\int_0^1 x^2\,dx`;
   const source = `First $x_i^2$.\n$$\n${integral}\n$$\nLast`;

@@ -5,6 +5,8 @@ import { liteAdaptor } from "@mathjax/src/js/adaptors/liteAdaptor.js";
 import { LiteElement } from "@mathjax/src/js/adaptors/lite/Element.js";
 import { RegisterHTMLHandler } from "@mathjax/src/js/handlers/html.js";
 import { MathJaxMhchemFontExtension } from "@mathjax/mathjax-mhchem-font-extension/js/svg.js";
+import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/js/svg.js";
+import "@mathjax/mathjax-newcm-font/js/svg/dynamic/calligraphic.js";
 import "@mathjax/src/js/input/tex/base/BaseConfiguration.js";
 import "@mathjax/src/js/input/tex/ams/AmsConfiguration.js";
 import "@mathjax/src/js/input/tex/mhchem/MhchemConfiguration.js";
@@ -17,8 +19,18 @@ export type RenderedNotePart = { kind: "text"; raw: string }
 const adaptor = liteAdaptor();
 RegisterHTMLHandler(adaptor);
 
+class NoteSvgFont extends MathJaxNewcmFont {
+  constructor(...options: ConstructorParameters<typeof MathJaxNewcmFont>) {
+    super(...options);
+    // The imported module registers glyph data. Apply it to each SVG font
+    // before synchronous conversion can request it from a dynamic loader.
+    NoteSvgFont.dynamicFiles.calligraphic.setup(this);
+  }
+}
+
 function renderer(wrap: boolean) {
   const output = new SVG({
+    fontData: NoteSvgFont,
     fontCache: "none",
     displayOverflow: wrap ? "linebreak" : "overflow",
     linebreaks: { inline: false, width: "36em" },
