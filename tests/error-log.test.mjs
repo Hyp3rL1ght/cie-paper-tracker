@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compileErrorLog, filterErrorLog } from "../src/errorLog.ts";
+import { compileErrorLog, filterErrorLog } from "../src/errorLogCore.ts";
 import { errorType, errorTypeLabel } from "../src/errorTypes.ts";
 import { errorLogMarkdown, prepareErrorLogReport } from "../src/errorLogReport.ts";
 

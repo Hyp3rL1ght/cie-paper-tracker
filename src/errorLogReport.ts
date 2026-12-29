@@ -1,5 +1,5 @@
 import { localDay, type DB } from "./data.ts";
-import { compileErrorLog } from "./errorLog.ts";
+import { compileErrorLog } from "./errorLogCore.ts";
 import { errorTypeLabel } from "./errorTypes.ts";
 import { noteMarkdown } from "./noteMath.ts";
 import type { SyllabusService } from "./repository.ts";

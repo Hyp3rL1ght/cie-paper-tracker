@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Download, Search } from "lucide-react";
 import { dateText, type DB } from "./data";
-import { compileErrorLog, filterErrorLog, type NotesFilter } from "./errorLog";
+import { compileErrorLog, filterErrorLog, type NotesFilter } from "./errorLogCore";
 import { Empty, Field, Select, pairs } from "./ui";
 import { errorType, errorTypeLabel, errorTypes, type ErrorType } from "./errorTypes";
 import { ErrorLogExport } from "./ErrorLogExport";

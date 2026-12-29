@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import { useServices } from "./Services";
 import type { DB } from "./data";
-import type { compileErrorLog } from "./errorLog";
+import type { compileErrorLog } from "./errorLogCore";
 import { errorLogMarkdown, exportScopes, prepareErrorLogReport, type ExportScope } from "./errorLogReport";
 import { Field, Modal, Select } from "./ui";
 
