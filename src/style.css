@@ -597,6 +597,38 @@ input[type="checkbox"] {
 .questionNotes .field {
   margin-top: 8px;
 }
+.noteModes {
+  display: flex;
+  margin-top: 6px;
+}
+.noteModes button {
+  padding: 4px 10px;
+}
+.noteModes button[aria-pressed="true"] {
+  border-color: var(--green);
+  color: var(--green);
+}
+.notePreview {
+  margin: 8px 0;
+  padding: 10px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.noteHelp {
+  font-size: 12px;
+}
+.noteHelp dl {
+  display: grid;
+  gap: 6px;
+}
+.noteHelp dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.noteHelp a {
+  text-decoration: underline;
+}
 .errorLog .filters {
   align-items: end;
   margin-top: 0;
@@ -647,7 +679,29 @@ input[type="checkbox"] {
 }
 .noteText {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  contain: inline-size;
   margin: 0 0 4px;
+}
+.mathInline,
+.mathDisplay {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.mathInline {
+  display: inline-block;
+}
+.mathDisplay {
+  display: block;
+  padding-block: 4px;
+}
+.mathInline svg,
+.mathDisplay svg {
+  display: block;
+}
+.mathDisplay svg {
+  margin-inline: auto;
 }
 .entryMarks {
   margin: 0 0 4px;

@@ -5,6 +5,7 @@ import { compileErrorLog, filterErrorLog, type NotesFilter } from "./errorLog";
 import { Empty, Field, Select, pairs } from "./ui";
 import { errorType, errorTypeLabel, errorTypes, type ErrorType } from "./errorTypes";
 import { ErrorLogExport } from "./ErrorLogExport";
+import { MathNote } from "./MathNote";
 
 export function ErrorLog({ d }: { d: DB }) {
   const [subject, setSubject] = useState("");
@@ -94,7 +95,7 @@ export function ErrorLog({ d }: { d: DB }) {
                         : `${Number(marksLost.toPrecision(12))} ${marksLost === 1 ? "mark" : "marks"} lost`}</strong>
                       {" · "}{row.earned ?? "—"} / {row.maximum ?? "—"} marks awarded
                     </p>
-                    {note ? <p className="noteText">{note}</p> : <p className="sub noteText">No notes added</p>}
+                    {note ? <MathNote note={note} /> : <p className="sub noteText">No notes added</p>}
                     <small>
                       <a href={`#mark-paper/${attempt.id}`}>{paperCode} · {session}</a>
                       {" · "}{subject}

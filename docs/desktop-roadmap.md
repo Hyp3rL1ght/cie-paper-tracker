@@ -82,5 +82,8 @@ Desktop classification uses the existing question category string. Legacy custom
 
 Linux Firefox verified direct downloads in both formats for all three scopes. The reports matched on counts, topic order and question details. Long notes wrapped over numbered A4 pages, and the browser used only local resources. An isolated incremental update installed the dependency and retained saved classifications at schema 5.
 
-- [ ] Native Windows and macOS smoke checks for download handling, PDF viewing, and the dependency update.
-- [ ] Handwritten or image notes, rich text, automatic mistake analysis, and application theme switching.
+- Basic mathematical notation is available in desktop question notes, the Error Log, vector PDF and editable Markdown. The shared, local MathJax renderer supports inline and display equations and mhchem. Stored notes remain plain text.
+- Linux Firefox verified Edit and Preview, restart and backup restore, raw-text search, narrow layouts and offline downloads. The A4 PDF used vector paths and wrapped a long display equation. A disposable Linux update installed the locked dependencies and preserved raw notes at schema 5.
+- [ ] Native macOS testing release smoke checks for the dependency update, marking and Error Log rendering, download handling and PDF viewing. Repeat on Windows when that platform is available.
+- [ ] Visual equation editing, insertion toolbars, syntax highlighting, autocomplete, handwriting recognition, image notes, and full Markdown editing.
+- [ ] Automatic mistake analysis and application theme switching.

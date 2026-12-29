@@ -256,17 +256,23 @@ Open **Error Log** to review questions that lost marks or have notes, including 
 
 **Error type** is optional. Choose a preset, use **Other** for a custom label, or choose **Unclassified** to clear it. Legacy custom values open under **Other** with their text intact. In Error Log, the **Other** filter includes all custom labels.
 
+### Write equations in question notes
+
+Expand **Notes** in Detailed or Partial marking mode. Type inline math as `$x^2$` and display math as `$$\frac{a}{b}$$`. Use **Preview** to check the result and **Edit** to return to the plain-text field. **LaTeX help** lists examples offline, including matrices, integrals and chemical notation such as `\ce{2 H2 + O2 -> 2 H2O}`. Keep inline delimiters adjacent to the expression. Prices such as `$5.50` stay literal. You can also write `\$` to explicitly escape a dollar sign.
+
+The Error Log renders equations and searches the original note text. Notes autosave and back up as plain text. Unmatched delimiters stay literal, and invalid expressions, unavailable glyphs and expressions beyond the rendering limits appear with their source and a rendering message. Advanced commands that require HTML, a network fetch or a user-defined macro package are unavailable. [MathJax supported commands](https://docs.mathjax.org/en/stable/input/tex/macros/index.html)
+
 ### Export the Error Log
 
 Choose **Export**, then PDF or Markdown. **Current filtered results** applies the page filters. **Entire selected subject** requires a subject on the page and exports all its entries. **All subjects** exports the workspace grouped by subject. The two broader scopes ignore the page filters. The export dialog's summary and notes-only options apply to every scope. Check the unique entry count and choose **Download**. Exports use the current saved data and leave the study workspace untouched.
 
-Both formats share topic ordering, retake identification and statistics. Untagged questions appear last under each subject, and the represented-topic count excludes untagged questions. Total marks lost uses recorded, valid marks. PDF output is A4 portrait with page numbers. Markdown preserves the complete UTF-8 note as literal text, including multiline formatting.
+Both formats share topic ordering, retake identification and statistics. Untagged questions appear last under each subject, and the represented-topic count excludes untagged questions. Total marks lost uses recorded, valid marks. PDF output is A4 portrait with page numbers. Markdown exports preserve raw LaTeX with its dollar delimiters for editing and rendering in apps such as Obsidian. Notes without equations retain the literal-text blocks.
 
-PDF generation uses [pdfmake 0.3.16](https://github.com/bpampuch/pdfmake/releases/tag/0.3.16) and bundled DejaVu Sans fonts, loaded only for PDF exports. No additional executable or runtime internet connection is required. The PDF font covers Latin, Greek, Cyrillic and many mathematical symbols. Characters outside its coverage are displayed as Unicode code points in the PDF. Use Markdown for the original characters in scripts or symbols the font does not cover.
+PDF generation uses [pdfmake 0.3.16](https://github.com/bpampuch/pdfmake/releases/tag/0.3.16) and bundled DejaVu Sans fonts. The app and PDF share the lazy-loaded MathJax 4.1.3 SVG renderer and matching mhchem font extension. PDF equations are vectors. Long display equations break at supported operators or scale to fit the page. PDF equation paths remain sharp when zoomed. Ordinary text remains selectable. The PDF text font covers Latin, Greek, Cyrillic and many mathematical symbols. Characters outside its coverage are displayed as Unicode code points in the PDF. Markdown retains the original characters.
 
 Question notes and error types use the existing attempt format. Full backups preserve both and the syllabus links. Run the normal [desktop update](#update-a-desktop-checkout) to install the pinned frontend dependency and rebuild. There is no database migration for this feature. On a system with no npm cache, the update needs internet access for the dependency install. Exports work offline after the update.
 
-For a verification run, start with `./start.sh --data-dir /path/to/disposable-workspace --port 8082` and record two attempts of one paper. Give one full-mark question a multiline note and one lower-scoring question a classification with no note. Restart, check both entries, export both formats under identical settings and compare counts and content. Follow [Back up and restore](#back-up-and-restore) to restore a full backup into a separate disposable workspace.
+For Linux and macOS verification, run `./start.sh --update --data-dir /path/to/disposable-workspace --port 8082`. Record two attempts of one paper. Give a full-mark question a multiline note with inline and display equations, a literal price and an invalid command. Give a lower-scoring question a classification without a note. Check Edit and Preview, stop with Ctrl+C, and restart with the same workspace and port. Filter Error Log, export both formats under identical settings, and open the PDF to inspect the equations and margins. Check the original dollars and commands in Markdown. Follow [Back up and restore](#back-up-and-restore) to restore a full backup into another disposable workspace.
 
 ## Calculation conventions
 

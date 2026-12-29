@@ -1,6 +1,7 @@
 import { localDay, type DB } from "./data.ts";
 import { compileErrorLog } from "./errorLog.ts";
 import { errorTypeLabel } from "./errorTypes.ts";
+import { noteMarkdown } from "./noteMath.ts";
 import type { SyllabusService } from "./repository.ts";
 
 export const exportScopes = [
@@ -122,8 +123,7 @@ export function errorLogMarkdown(report: ErrorLogReport) {
       for (const entry of topic.entries) {
         sections.push(`#### ${markdownText(entry.heading)}`, entry.details.map(line => markdownText(line)).join("  \n"));
         if (entry.note) {
-          const fence = "~".repeat(Math.max(3, ...[...entry.note.matchAll(/~+/g)].map(match => match[0].length + 1)));
-          sections.push(`${fence}text\n${entry.note}\n${fence}`);
+          sections.push(noteMarkdown(entry.note));
         } else {
           sections.push(`_${emptyReportNote}_`);
         }

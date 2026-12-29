@@ -5,6 +5,8 @@ import regularUrl from "./exportFonts/DejaVuSans.ttf?url";
 import boldUrl from "./exportFonts/DejaVuSans-Bold.ttf?url";
 import regularRanges from "./exportFonts/regular-ranges.txt?raw";
 import boldRanges from "./exportFonts/bold-ranges.txt?raw";
+import { literalNoteText, noteMathParts, type NotePart } from "./noteMath";
+import type { pdfMathNotes } from "./errorLogPdfMath";
 
 function textFormatter(ranges: string) {
   const intervals = ranges.trim().split(/\s+/).map(range => range.split("-").map(value => parseInt(value, 16)));
@@ -26,7 +28,9 @@ function paragraph(value: string, spacing = 3): Content {
   return { text: parts.map((text, index) => index % 2 ? { text, wordBreak: "break-all" } : text), margin: [0, spacing, 0, 0] };
 }
 
-function makeDocument(report: ErrorLogReport): TDocumentDefinitions {
+type RenderMathNote = Awaited<ReturnType<typeof pdfMathNotes>>["render"];
+
+function makeDocument(report: ErrorLogReport, parsedNotes: Map<string, NotePart[]>, renderMath?: RenderMathNote): TDocumentDefinitions {
   const content: Content[] = [
     { text: report.title, style: "title" },
     { text: regular(report.metadata.join("\n")), style: "secondary", margin: [0, 0, 0, 10] },
@@ -37,9 +41,10 @@ function makeDocument(report: ErrorLogReport): TDocumentDefinitions {
       stack: [{ text: "Summary", style: "topic" }, { text: report.summary.join("   ·   "), margin: [0, 0, 0, 6] }],
     });
   }
-  for (const subject of report.subjects) {
+  for (const [subjectIndex, subject] of report.subjects.entries()) {
     subject.topics.forEach((topic, topicIndex) => {
       topic.entries.forEach((entry, index) => {
+        const gap = subjectIndex || topicIndex || index ? 9 : 0;
         const header: Content[] = [];
         if (index === 0) {
           if (topicIndex === 0) header.push({ text: bold(subject.label), style: "subject" });
@@ -49,16 +54,29 @@ function makeDocument(report: ErrorLogReport): TDocumentDefinitions {
         }
         header.push({ text: bold(entry.heading), style: "question" });
         header.push({ text: regular(entry.details.join("\n")), style: "secondary" });
-        const lines = entry.note.split(/\r?\n/);
+        const parsed = parsedNotes.get(entry.note);
+        if (parsed && renderMath) {
+          const blocks = renderMath(parsed);
+          const compact = blocks.reduce((height, block) => height + block.height, 0) <= 420;
+          if (!compact && blocks.length) header.push(blocks.shift()!.content);
+          content.push({
+            unbreakable: compact,
+            margin: [0, gap, 0, 0],
+            stack: [...(compact ? header : [{ unbreakable: true, stack: header }]), ...blocks.map(block => block.content)],
+          });
+          return;
+        }
+        const note = literalNoteText(entry.note);
+        const lines = note.split(/\r?\n/);
         const compact = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 36)), 0) <= 32;
         const firstLine = !compact && lines.length > 1 && lines[0].length <= 150 ? lines.shift() : undefined;
         if (firstLine !== undefined) header.push(paragraph(firstLine));
         content.push({
           unbreakable: compact,
-          margin: [0, 0, 0, 9],
+          margin: [0, gap, 0, 0],
           stack: [
-            { unbreakable: true, stack: header },
-            entry.note ? paragraph(firstLine === undefined ? entry.note : lines.join("\n"), firstLine === undefined ? 3 : 0)
+            ...(compact ? header : [{ unbreakable: true, stack: header }]),
+            note ? paragraph(firstLine === undefined ? note : lines.join("\n"), firstLine === undefined ? 3 : 0)
               : { text: emptyReportNote, style: "secondary", margin: [0, 3, 0, 0] },
           ],
         });
@@ -85,11 +103,22 @@ function makeDocument(report: ErrorLogReport): TDocumentDefinitions {
   };
 }
 
-export function errorLogPdf(report: ErrorLogReport) {
+export async function errorLogPdf(report: ErrorLogReport) {
   const normal = new URL(regularUrl, location.href).href;
   const boldFont = new URL(boldUrl, location.href).href;
   pdfMake.setUrlAccessPolicy(url => url === normal || url === boldFont);
   pdfMake.setUrlResourceCaching(true);
   pdfMake.addFonts({ DejaVu: { normal, bold: boldFont } });
-  return pdfMake.createPdf(makeDocument(report)).getBlob();
+  const parsed = new Map<string, NotePart[]>();
+  for (const subject of report.subjects) for (const topic of subject.topics) for (const { note } of topic.entries) {
+    if (!note.includes("$") || parsed.has(note)) continue;
+    const parts = noteMathParts(note);
+    if (parts.some(part => part.kind !== "text")) parsed.set(note, parts);
+  }
+  const math = parsed.size ? await (await import("./errorLogPdfMath")).pdfMathNotes(normal, regular) : undefined;
+  try {
+    return await pdfMake.createPdf(makeDocument(report, parsed, math?.render)).getBlob();
+  } finally {
+    math?.release();
+  }
 }

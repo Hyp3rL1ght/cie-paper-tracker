@@ -1,6 +1,7 @@
 import { useServices } from "./Services";
 import { ThresholdLookup } from "./ThresholdLookup";
 import { ErrorTypeField } from "./ErrorTypeField";
+import { QuestionNotes } from "./QuestionNotes";
 import { useEffect, useRef, useState } from "react";
 import { Check, Plus, Trash2, Save as Disk, PencilLine } from "lucide-react";
 import {
@@ -417,18 +418,7 @@ function MarkForm({
                       />
                     </Field>
                   ) : (
-                    <details className="questionNotes">
-                      <summary>{v.note?.trim() ? "Notes added" : "Notes"}</summary>
-                      <Field label="Notes">
-                        <textarea
-                          aria-label={`Notes for question ${v.label}`}
-                          rows={3}
-                          maxLength={4000}
-                          value={v.note ?? ""}
-                          onChange={(e) => row(i, { note: e.target.value })}
-                        />
-                      </Field>
-                    </details>
+                    <QuestionNotes label={v.label} note={v.note ?? ""} onChange={note => row(i, { note })} />
                   )}
                 </div>
               ))}
