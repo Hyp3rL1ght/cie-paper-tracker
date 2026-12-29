@@ -119,7 +119,8 @@ def find_pdf(html, identity):
 def parse_component(text, identity):
     # Cambridge separates raw component rows from the weighted option table.
     title = re.compile(
-        rf"grade thresholds taken for syllabus\s+{identity.syllabus}\s*"
+        # Some official PDFs extract “for” as “f or” in this heading.
+        rf"grade thresholds taken f\s?or syllabus\s+{identity.syllabus}\s*"
         rf"\([^)]+\)\s+in the\s+{identity.series}\s+examination\b",
         re.IGNORECASE,
     )

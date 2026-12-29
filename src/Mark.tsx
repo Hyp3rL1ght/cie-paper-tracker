@@ -129,7 +129,7 @@ function MarkForm({
   guard: (fn: (() => Promise<boolean>) | null) => void;
 }) {
   const { local, syllabus } = useServices();
-  const [topicLoad, setTopicLoad] = useState<{ paper: string; topics: SyllabusTopics | null; error?: string }>();
+  const [topicLoad, setTopicLoad] = useState<{ paper: string; topics: SyllabusTopics | null; maximum?: number; error?: string }>();
   const completing = useRef(false);
   const [a, A] = useState(initial),
     [status, S] = useState(
@@ -246,14 +246,14 @@ function MarkForm({
     details = p && info(d, p),
     r = result(a, d),
     covered = a.rows.reduce((n, r) => n + (r.maximum || 0), 0);
-  const paperKey = p && `${p.id}/${p.year}/${p.component}/${details?.c.name}/${details?.s.code}`;
+  const paperKey = p && `${p.id}/${p.year}/${p.component}/${details?.c.name}/${details?.c.variant}/${details?.s.code}`;
   const subjectTopics = d.topics.filter(topic => topic.subject === details?.s.id);
   const loadedTopics = topicLoad?.paper === paperKey ? topicLoad : undefined;
   useEffect(() => {
     if (!syllabus || !p || !paperKey) return;
     let current = true;
-    syllabus.forPaper(p.id).then(({topics}) => {
-      if (current) setTopicLoad({ paper: paperKey, topics });
+    syllabus.forPaper(p.id).then(({topics, maximum}) => {
+      if (current) setTopicLoad({ paper: paperKey, topics, maximum });
     }).catch((error: Error) => {
       if (current) setTopicLoad({ paper: paperKey, topics: null, error: error.message });
     });
@@ -331,6 +331,8 @@ function MarkForm({
               ]}
             />
           </Field>
+          {a.kind === "Full paper" && loadedTopics?.maximum !== undefined &&
+            <p className="sub">Syllabus paper maximum · {loadedTopics.maximum} marks</p>}
           {a.mode !== "Detailed" && (
             <div className="two">
               {num(

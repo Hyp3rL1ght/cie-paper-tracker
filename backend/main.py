@@ -131,13 +131,14 @@ def record_version(epoch, revision):
 class SyllabusSelection(BaseModel):
     model_config = ConfigDict(extra="forbid")
     year: int = Field(ge=1950, le=2200)
-    stage: Literal["AS", "A2"]
+    stage: Literal["AS", "A2", "A"]
     papers: list[int] = Field(min_length=1, max_length=6)
 
 
 class SyllabusApply(SyllabusSelection):
     revision: str = Field(max_length=64)
     choices: dict[str, UUID] = Field(default_factory=dict, max_length=500)
+    addComponents: bool = False
 
 
 @app.get("/api/syllabus")
@@ -155,6 +156,7 @@ def syllabus_options():
                 for code, editions in syllabus.CATALOGUE["subjects"].items()
             },
             "selections": syllabus.metadata(db)["selections"],
+            "assessments": syllabus.ASSESSMENTS,
         }
 
 
@@ -215,13 +217,27 @@ def apply_syllabus(subject: UUID, request: SyllabusApply):
                 "INSERT INTO syllabus_links VALUES (?,?,?,?)",
                 (uid, edition, node, str(topic)),
             )
-        return {"added": added, "linked": linked, "unresolved": unresolved}
+        result = {"added": added, "linked": linked, "unresolved": unresolved}
+        if request.addComponents:
+            code = syllabus.EDITIONS[edition][0]
+            components = list(
+                syllabus.missing_components(db, uid, code, request.papers)
+            )
+            for component in components:
+                store.save(db, "components", {"id": str(uuid4()), **component})
+            result["componentsAdded"] = len(components)
+        return result
 
 
 @app.get("/api/syllabus/papers/{paper}")
 def syllabus_for_paper(paper: UUID):
     with store.database(write=False) as db:
-        return {"topics": syllabus.paper_topics(db, str(paper))}
+        key = str(paper)
+        result = {"topics": syllabus.paper_topics(db, key)}
+        maximum = syllabus.paper_maximum(db, key)
+        if maximum is not None:
+            result["maximum"] = maximum
+        return result
 
 
 @app.put("/api/records/{kind}/{uid}")

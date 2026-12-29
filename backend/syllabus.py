@@ -9,6 +9,7 @@ from pathlib import Path
 CATALOGUE = json.loads(
     Path(__file__).with_name("syllabus_catalogue.json").read_text(encoding="utf-8")
 )
+ASSESSMENTS = CATALOGUE["assessments"]
 EDITIONS = {
     entry["edition"]: (code, entry)
     for code, editions in CATALOGUE["subjects"].items()
@@ -60,6 +61,8 @@ def record_name(node):
         return f"{node['number']}{separator}{node['title']}"
     if node["key"].split("/")[0] in ("p3", "p5"):
         return f"Paper {node['papers'][0]} · {node['title']}"
+    if prefix := node.get("recordPrefix"):
+        return f"{prefix} · {node['title']}"
     return node["title"]
 
 
@@ -80,6 +83,8 @@ def normalized(value):
 
 
 def population_topics(entry):
+    if entry["edition"].split("-", 1)[0] in ASSESSMENTS:
+        return [node for node in entry["topics"] if node.get("selectable", True)]
     nodes = {node["key"]: node for node in entry["topics"]}
     return [
         node
@@ -252,6 +257,16 @@ def preview(db, subject, year, stage, papers):
         )
     ]
     occupied = set(links.values())
+    if code in ASSESSMENTS:
+        # Keep separately sourced editions selectable without relabelling older tags.
+        linked_topics = {
+            topic
+            for (topic,) in db.execute(
+                "SELECT topic FROM syllabus_links WHERE subject=?",
+                (subject,),
+            )
+        }
+        topics = [topic for topic in topics if topic["id"] not in linked_topics]
     catalogue = {node["key"]: node for node in entry["topics"]}
     nodes = population_topics(entry)
     # Match a plain title only when it identifies one node in the whole edition.
@@ -308,6 +323,48 @@ def preview(db, subject, year, stage, papers):
     return plan
 
 
+def missing_components(db, subject, code, papers):
+    """Offer only paper codes found in published raw component rows."""
+    assessment = ASSESSMENTS.get(code)
+    if not assessment:
+        return
+    existing = {
+        (name.strip(), variant.strip())
+        for name, variant in db.execute(
+            """SELECT json_extract(doc,'$.name'),json_extract(doc,'$.variant')
+               FROM components WHERE parent=?""",
+            (subject,),
+        )
+    }
+    for number in papers:
+        paper = assessment["papers"][str(number)]
+        for variant in map(str, paper["variants"]):
+            if (str(number), variant) not in existing:
+                yield {
+                    "subject": subject,
+                    "name": str(number),
+                    "variant": variant,
+                    "stage": "AS" if paper["asWeight"] is not None else "A2",
+                }
+
+
+def paper_maximum(db, paper):
+    row = db.execute(
+        """SELECT json_extract(s.doc,'$.code'), json_extract(p.doc,'$.year'),
+                  json_extract(c.doc,'$.name'), json_extract(c.doc,'$.variant')
+           FROM papers p JOIN components c ON c.id=p.parent
+           JOIN subjects s ON s.id=c.parent WHERE p.id=?""",
+        (paper,),
+    ).fetchone()
+    if row:
+        code, year, component, variant = row
+        if code in ASSESSMENTS and find_edition(code, year):
+            detail = ASSESSMENTS[code]["papers"].get(component)
+            if detail and variant in map(str, detail["variants"]):
+                return detail["maximum"]
+    return None
+
+
 def paper_topics(db, paper):
     row = db.execute(
         """SELECT json_extract(p.doc,'$.year'), s.id, json_extract(s.doc,'$.code')
@@ -348,6 +405,11 @@ def paper_topics(db, paper):
             topic = by_key.get((entry["edition"], node["key"]))
             if topic:
                 parent = catalogue.get(node["parent"])
+                # A native select has one optgroup level. Keep deeper numbered
+                # topics in syllabus order under their main topic.
+                if code in ASSESSMENTS:
+                    while parent and parent["parent"]:
+                        parent = catalogue[parent["parent"]]
                 eligible.append(
                     {
                         "id": topic,
@@ -355,7 +417,7 @@ def paper_topics(db, paper):
                         "parentLabel": display_label(code, parent, catalogue)
                         if parent
                         else None,
-                        "parent": node["parent"],
+                        "parent": parent["key"] if parent else None,
                         "key": node["key"],
                     }
                 )

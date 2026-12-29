@@ -79,6 +79,28 @@ class CambridgeTest(unittest.TestCase):
                 cambridge.parse_component(text, PAPER)
             self.assertEqual(error.exception.status, "review")
 
+    def test_official_november_2025_spacing_and_component_boundaries(self):
+        # Raw Paper 12 rows from Cambridge's November 2025 tables.
+        for syllabus, name, cells in (
+            ("9700", "Biology", [40, 30, 27, 23, 21, 17]),
+            ("9609", "Business", [40, 36, 33, 30, 27, 25]),
+            ("9708", "Economics", [30, 25, 22, 19, 16, 14]),
+            ("9990", "Psychology", [60, 40, 36, 30, 27, 21]),
+        ):
+            with self.subTest(syllabus=syllabus):
+                text = (
+                    f"Grade thresholds taken f or Syllabus {syllabus} ({name}) "
+                    "in the November 2025 examination.\n"
+                    "             Minimum raw mark required for grade:\n"
+                    "Maximum raw\nmark         A  B  C  D  E\navailable\n"
+                    "Component 12 " + "  ".join(map(str, cells))
+                )
+                identity = cambridge.PaperIdentity(syllabus, 2025, "Oct/Nov", "1", "2")
+                self.assertEqual(
+                    cambridge.parse_component(text, identity),
+                    (cells[0], dict(zip("ABCDE", cells[1:])), 1),
+                )
+
     def test_pdf_extraction_errors_preserve_official_review_link(self):
         with (
             patch.object(

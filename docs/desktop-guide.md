@@ -12,7 +12,7 @@
 
 ## Mark your first paper
 
-1. Choose **Papers → Add paper**. Select a configured component or enter the subject, component number, variant and stage from your paper. Enter its exam year and session. Only the five requested subjects are preloaded.
+1. Choose **Papers → Add paper**. Select a configured component or enter the subject, component number, variant and stage from your paper. Enter its exam year and session. You can [enable Biology, Economics, Business and Psychology](additional-subjects.md) in Settings.
 2. Choose **New attempt**. For quick marking, enter total earned and maximum marks. Detailed marking calculates the total from question rows. Partial tracking uses a separate overall total and displays question coverage. Entering a zero records a scored response. A blank earned mark can stay in a draft.
 3. Optionally populate or create topics in **Settings** and select a **Primary topic** for each question. Add an error type or a note while marking. The journal in Analytics lets you resolve mistakes.
 4. Wait for **Draft saved** or use **Save draft**. Resume from **Mark paper**. Mode changes preserve entered values. Only the selected mode contributes to calculations.
@@ -29,7 +29,7 @@ In marking, **Primary topic** offers all populated topics for the subject's edit
 
 Previously populated subtopics and generic paper headings appear under **Historical syllabus tags** in Settings when they are outside the current topic list. Their question assignments stay intact. Topics and Analytics roll older subtopic marks into their parent topic where applicable. Marks tagged only to a paper heading appear separately as historical component tags. Run syllabus setup again to add missing topics for your chosen papers.
 
-The bundled catalogue is available offline. It covers 2028 in all five standard subjects and shares entries with other verified years where the topic structure and component mapping match. You can add topics for other syllabus versions in **Settings → Syllabus topics**. Full JSON backups include syllabus selections and links. CSV carries topic records and marking tags. Use a current desktop build to restore a backup with catalogue metadata.
+The bundled catalogue is available offline. It covers 2028 in all nine standard subjects and covers other verified years depending on the subject. Biology, Economics, Business and Psychology also offer subtopic tags, full A Level setup and optional paper variant setup. [See the covered editions and paper marks.](additional-subjects.md) You can add topics for other syllabus versions in **Settings → Syllabus topics**. Full JSON backups include syllabus selections and links. CSV carries topic records and marking tags. Use a current desktop build to restore a backup with catalogue metadata.
 
 Syllabus selections and topic links require SQLite schema 5. See [desktop workspace upgrades](workspaces.md#upgrade-a-desktop-workspace-schema) and [the copy workflow](workspaces.md#migrate-an-older-native-workspace).
 

@@ -14,6 +14,7 @@ export function SyllabusSetup({ subject, service, close }: {
   const [route, setRoute] = useState("");
   const [plan, setPlan] = useState<SyllabusPlan>();
   const [choices, setChoices] = useState<Record<string, string>>({});
+  const [addComponents, setAddComponents] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -45,6 +46,7 @@ export function SyllabusSetup({ subject, service, close }: {
   const routes = entry?.routes[stage] ?? [];
   const papers = routes.find(group => group.join(",") === route) ?? routes[0];
   const source = entry?.sources.find(document => document.years.includes(year));
+  const assessment = options?.assessments?.[subject.code];
 
   function reset() {
     setPlan(undefined);
@@ -61,10 +63,11 @@ export function SyllabusSetup({ subject, service, close }: {
     setMessage("");
     try {
       if (apply && plan) {
-        const result = await service.apply(subject.id, { ...selection, revision: plan.revision, choices });
+        const result = await service.apply(subject.id, { ...selection, revision: plan.revision, choices, addComponents: !!assessment && addComponents });
         setPlan(undefined);
         setChoices({});
-        setMessage(`${result.added} added, ${result.linked} linked, ${result.unresolved} left for review.`);
+        const components = result.componentsAdded === undefined ? "" : ` ${result.componentsAdded} paper variants added.`;
+        setMessage(`${result.added} added, ${result.linked} linked, ${result.unresolved} left for review.${components}`);
       } else {
         setChoices({});
         setPlan(await service.preview(subject.id, selection));
@@ -94,9 +97,10 @@ export function SyllabusSetup({ subject, service, close }: {
             </select>
           </Field>
           <Field label="Stage">
-            <select disabled={busy} value={stage} onChange={e => { reset(); setRoute(""); setStage(e.target.value === "AS" ? "AS" : "A2"); }}>
+            <select disabled={busy} value={stage} onChange={e => { reset(); setRoute(""); setStage(e.target.value as SyllabusSelection["stage"]); }}>
               <option value="AS">AS Level</option>
               <option value="A2">A2 components</option>
+              {entry?.routes.A && <option value="A">Full A Level</option>}
             </select>
           </Field>
         </div>
@@ -109,6 +113,15 @@ export function SyllabusSetup({ subject, service, close }: {
           <a href={source.url} target="_blank" rel="noreferrer">Cambridge syllabus, version {source.revision}</a>
           {source.update && <> · <a href={source.update} target="_blank" rel="noreferrer">Official update</a></>}
         </p>}
+        {assessment && papers && <details>
+          <summary>Paper marks, weightings and variants</summary>
+          <ul>{papers.map(paper => {
+            const detail = assessment.papers[paper];
+            return <li key={paper}>Paper {paper} · {detail.title} · {detail.maximum} marks · {detail.asWeight === null ? "" : `${detail.asWeight}% of AS Level · `}{detail.aLevelWeight}% of full A Level</li>;
+          })}</ul>
+          <p className="sub">Paper codes seen in Cambridge’s {assessment.variantReferenceYear} tables. Check your paper for its exact code.</p>
+          <ul>{Object.entries(assessment.sessionComponents).map(([session, codes]) => <li key={session}>{session} · {codes.filter(code => papers.includes(Number(code[0]))).join(", ")}</li>)}</ul>
+        </details>}
         <button disabled={busy || !papers} onClick={() => void execute(false)}>Preview topics</button>
         {plan && <>
           <p>{plan.rows.filter(row => row.action === "add").length} new topics · {plan.rows.filter(row => row.action === "link").length} matched · {plan.rows.filter(row => row.action === "present").length} already linked</p>
@@ -137,6 +150,7 @@ export function SyllabusSetup({ subject, service, close }: {
               </div>
             )) : <ul>{plan.rows.map(row => <li key={row.node}>{row.label}</li>)}</ul>}
           </details>
+          {assessment && <label className="check"><input type="checkbox" checked={addComponents} disabled={busy} onChange={e => setAddComponents(e.target.checked)} /> Add the listed paper variants to Settings</label>}
           <button className="primary" disabled={busy} onClick={() => void execute(true)}>Apply syllabus topics</button>
         </>}
         {message && <p role="status">{message}</p>}

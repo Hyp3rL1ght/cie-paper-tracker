@@ -18,6 +18,13 @@ class SyllabusTest(unittest.TestCase):
         self.enterContext(patch.object(store, "ROOT", self.root))
         store.initialize()
         self.subjects = {r["code"]: r["id"] for r in main.state()["subjects"]}
+        for code, name in {
+            "9700": "Biology",
+            "9708": "Economics",
+            "9609": "Business",
+            "9990": "Psychology",
+        }.items():
+            self.subjects[code] = self.create("subjects", code=code, name=name)["id"]
 
     def create(self, kind, **fields):
         uid = uuid4()
@@ -29,7 +36,7 @@ class SyllabusTest(unittest.TestCase):
             year=year, stage=stage, papers=papers or entry["routes"][stage][0]
         )
 
-    def apply(self, code, selection, choices=None):
+    def apply(self, code, selection, choices=None, *, add_components=False):
         uid = UUID(self.subjects[code])
         plan = main.preview_syllabus(uid, selection)
         return main.apply_syllabus(
@@ -38,6 +45,7 @@ class SyllabusTest(unittest.TestCase):
                 **selection.model_dump(),
                 revision=plan["revision"],
                 choices=choices or {},
+                addComponents=add_components,
             ),
         )
 
@@ -64,8 +72,7 @@ class SyllabusTest(unittest.TestCase):
             self.assertIn(2028, seen_years, code)
         self.assertNotIn(2027, syllabus.edition_for("9701", 2028)["years"])
 
-    def test_offline_population_for_all_subjects(self):
-        self.assertEqual(len(main.syllabus_options()["subjects"]), 5)
+    def test_offline_population_for_original_subjects(self):
         as_skills = ["p3/measure", "p3/data", "p3/evaluation"]
         a2_skills = ["p5/planning", "p5/evaluation"]
         expected = {
@@ -373,7 +380,67 @@ class SyllabusTest(unittest.TestCase):
             self.assertEqual(
                 recovery.stage(transfer.backup(db))[0]["attempts"], [attempt]
             )
-        self.assertNotIn("9700", main.syllabus_options()["subjects"])
+
+    def test_additional_subject_routes_components_and_backup(self):
+        expected = {
+            "9700": ([1, 2, 3], [40, 60, 40, 100, 30], "3", "6", "p3/1"),
+            "9708": ([1, 2], [30, 60, 30, 60], "1", "4", "1.1"),
+            "9609": ([1, 2], [40, 60, 60, 40], "1", "3", "1.1.1"),
+            "9990": ([1, 2], [60, 60, 60, 60], "1", "3", "1.1.1"),
+        }
+        for code, (as_papers, maxima, number, variant, topic_key) in expected.items():
+            with self.subTest(code=code):
+                subject = self.subjects[code]
+                full = list(range(1, len(maxima) + 1))
+                assessment = main.syllabus_options()["assessments"][code]
+                papers = list(assessment["papers"].values())
+                self.assertEqual([paper["maximum"] for paper in papers], maxima)
+                self.assertAlmostEqual(
+                    sum(paper["aLevelWeight"] for paper in papers), 100
+                )
+                self.assertEqual(sum(paper["asWeight"] or 0 for paper in papers), 100)
+                local = self.create(
+                    "components",
+                    subject=subject,
+                    stage="AS",
+                    name=number,
+                    variant=variant,
+                )
+                as_setup = self.selection(code, stage="AS")
+                a2_setup = self.selection(code, stage="A2")
+                full_setup = self.selection(code, stage="A")
+                self.assertEqual(as_setup.papers, as_papers)
+                self.assertEqual(a2_setup.papers, full[len(as_papers) :])
+                self.assertEqual(full_setup.papers, full)
+                for selection in (as_setup, a2_setup):
+                    result = self.apply(code, selection, add_components=True)
+                    self.assertGreater(result["componentsAdded"], 0)
+                    self.assertEqual(result["unresolved"], 0)
+                self.assertEqual(
+                    self.apply(code, full_setup, add_components=True),
+                    {"added": 0, "linked": 0, "unresolved": 0, "componentsAdded": 0},
+                )
+                paper = self.create(
+                    "papers", component=local["id"], year=2028, session="May/Jun"
+                )
+                response = main.syllabus_for_paper(UUID(paper["id"]))
+                self.assertEqual(response["maximum"], maxima[int(number) - 1])
+                self.assertIn(
+                    topic_key, {item["key"] for item in response["topics"]["eligible"]}
+                )
+                previous = self.selection(code, year=2025, stage="A")
+                self.assertEqual(self.apply(code, previous)["unresolved"], 0)
+                after = main.syllabus_for_paper(UUID(paper["id"]))
+                self.assertEqual(
+                    after["topics"]["eligible"], response["topics"]["eligible"]
+                )
+        with store.database() as db:
+            payload = transfer.backup(db)
+        with patch.object(store, "ROOT", self.root / "restored"):
+            store.initialize()
+            with store.database() as db:
+                transfer.restore(db, payload, True)
+                self.assertEqual(transfer.backup(db), payload)
 
     def test_non_mathematics_historical_subtopics_keep_numbered_labels(self):
         entry = syllabus.edition_for("9702", 2028)

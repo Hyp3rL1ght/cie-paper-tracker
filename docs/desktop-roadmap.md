@@ -98,3 +98,9 @@ Linux Firefox verified direct downloads in both formats for all three scopes. Th
 - [ ] Verify those workflows on native Windows.
 - [ ] Visual equation editing, insertion toolbars, syntax highlighting, autocomplete, handwriting recognition, image notes, and full Markdown editing.
 - [ ] Automatic mistake analysis and application theme switching.
+
+### Additional AS & A Level subjects
+
+The `feature/additional-subjects` branch adds Biology 9700, Economics 9708, Business 9609 and Psychology 9990. Each has offline syllabus topics and subtopics, AS and A2 setup, full A Level setup, and paper variants drawn from Cambridge's published tables. Cambridge's per-paper marks and weightings appear in syllabus setup. Individual grades continue to use verified raw component thresholds. [Subject coverage, sources and setup](additional-subjects.md)
+
+Linux Firefox verified syllabus setup, detailed marking, Analytics, the Error Log and both exports for all four subjects. Threshold verification covered 143 raw component rows in 12 Cambridge PDFs from the March, June and November 2025 series, plus a live June lookup for each subject. A disposable workspace from the desktop release and its portable backup kept their records at schema 5. The existing Android pairing rollback test still fails. Native macOS and Windows checks for this feature are pending.

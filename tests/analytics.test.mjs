@@ -37,6 +37,22 @@ test("exact inclusive boundaries, unavailable grades, absent and unverified vari
     null,
   );
 });
+test("new subjects grade detailed attempts against official raw boundaries", () => {
+  // Cambridge June 2025 Component 12 rows. Each is a different subject paper.
+  for (const [paper, maximum, high, next] of [
+    ["9700", 40, 32, 27],
+    ["9708", 30, 23, 20],
+    ["9609", 40, 35, 33],
+    ["9990", 60, 45, 40],
+  ]) {
+    const thresholds = [{ paper, maximum, verified: true, bounds: { A: high, B: next } }];
+    const attempt = { ...blank(paper), mode: "Detailed", rows: [{ earned: high, maximum }] };
+    assert.equal(result(attempt, { thresholds }).grade, "A");
+    assert.equal(result({ ...attempt, rows: [{ earned: high - 1, maximum }] }, { thresholds }).grade, "B");
+    assert.equal(result({ ...attempt, rows: [{ earned: high, maximum: maximum + 1 }] }, { thresholds }).grade, null);
+    assert.equal(result({ ...attempt, paper: paper + "/13" }, { thresholds }).grade, null);
+  }
+});
 test("retakes count individually, raw percentages and ordinal half-up mean exclude drafts and practice", () => {
   const items = [
     a,

@@ -63,7 +63,7 @@ export interface ThresholdService {
   lookup(paper: string): Promise<Lookup>;
 }
 
-export type SyllabusSelection = { year: number; stage: "AS" | "A2"; papers: number[] };
+export type SyllabusSelection = { year: number; stage: "AS" | "A2" | "A"; papers: number[] };
 export type SyllabusPlan = {
   revision: string;
   rows: { node: string; label: string; component?: number; action: "add" | "link" | "present" | "review"; candidates?: DB["topics"] }[];
@@ -77,14 +77,19 @@ export interface SyllabusService {
     subjects: Record<string, {
       years: number[];
       edition: string;
-      routes: Record<SyllabusSelection["stage"], number[][]>;
+      routes: Partial<Record<SyllabusSelection["stage"], number[][]>>;
       sources: { url: string; update: string | null; revision: number; years: number[] }[];
     }[]>;
     selections: (SyllabusSelection & { subject: string; edition: string })[];
+    assessments: Record<string, {
+      papers: Record<string, { title: string; maximum: number; asWeight: number | null; aLevelWeight: number; variants: number[] }>;
+      variantReferenceYear: number;
+      sessionComponents: Record<string, string[]>;
+    }>;
   }>;
   preview(subject: string, selection: SyllabusSelection): Promise<SyllabusPlan>;
-  apply(subject: string, selection: SyllabusSelection & { revision: string; choices: Record<string, string> }): Promise<{ added: number; linked: number; unresolved: number }>;
-  forPaper(paper: string): Promise<{ topics: SyllabusTopics | null }>;
+  apply(subject: string, selection: SyllabusSelection & { revision: string; choices: Record<string, string>; addComponents?: boolean }): Promise<{ added: number; linked: number; unresolved: number; componentsAdded?: number }>;
+  forPaper(paper: string): Promise<{ topics: SyllabusTopics | null; maximum?: number }>;
 }
 
 export interface LocalFiles {
