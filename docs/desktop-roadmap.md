@@ -11,27 +11,37 @@ The default branch, `public/desktop`, starts at `bc242ec`, the host-verified And
 
 Automatic synchronisation, handwritten notes and further Android work are deferred. Stages 8.4 and 8.5 remain pending. [Android resumption instructions](android-roadmap.md#resuming-android)
 
+## macOS testing preview · 29 December 2026
+
+Initial native macOS compatibility testing is complete. The setup guide covers the older Python found first in the shell, missing Node.js or npm, and the case where Cambridge PDF discovery works but Poppler extraction is unavailable. Stopping the running instance before updating and selecting the workspace by absolute path was a workaround. Its cause is still unknown.
+
+The latest verified application checkpoint is `bd5a936`. Linux Firefox verified LaTeX preview, Error Log, vector PDF and raw Markdown export, including the calligraphic glyph-table fix. At this checkpoint the Python suite passed 83 of 84 tests. The existing failure is `test_pairing.Pairing.test_v2_rollback_and_repeat`.
+
+A source ZIP built from that checkpoint passed clean setup and launch on Linux with a disposable workspace. The extracted folder had no `.git` directory, and Git was absent from the command search path during setup and launch. Native Mac and Windows ZIP checks remain pending.
+
+The recent features still need a final native macOS regression pass. Android stays paused at the host-verified Stage 8.3 checkpoint `bc242ec`. [Mac preview checklist](development.md#macos-preview-checklist)
+
 ## Docker-free desktop progress
 
-The [native setup and launch scripts](../README.md#start-directly-on-this-machine) build the frontend during setup and run the existing FastAPI app on loopback. SQLite, attachment paths, backup format and migration guards are shared with Docker. Native startup bypasses optional pairing and private hosting configuration.
+The [native setup and launch scripts](../README.md#2-clone-and-set-up-the-tracker) build the frontend during setup and run the existing FastAPI app on loopback. SQLite, attachment paths, backup format and migration guards are shared with Docker. Native startup bypasses optional pairing and private hosting configuration.
 
 Attachment and recovery writes propagate directory flush errors. Windows uses a directory handle with `FlushFileBuffers` and other supported platforms use directory `fsync`. Physical recovery copies flush file contents and directories before publication. [Windows directory flush reference](https://sqlite.org/bugs/artifact/f3c68ddcbc54c93f)
 
 - Linux passed fresh and repeated setup, a loopback-only launch without Node on PATH, port conflict and repeated launch checks, marking, PDF attachment, restart persistence, restore and clean shutdown. The default workspace rejected a legacy database, and a disposable v1 copy migrated to v4 with a verified recovery point.
 - 39 focused Python tests and two frontend suites passed. Ruff, ESLint, TypeScript and the Vite production build passed. The loaded dashboard was checked in Firefox at 1440 and 390 pixels. Graphify was refreshed incrementally.
-- Pinned Python wheels resolved for Windows x64 with Python 3.14. Native Windows setup and NTFS recovery, and native macOS startup, still need smoke tests. Standalone packaging follows in desktop distribution.
+- Pinned Python wheels resolved for Windows x64 with Python 3.14. At this earlier checkpoint, Windows setup and NTFS recovery and macOS startup were both pending. Standalone packaging follows in desktop distribution.
 
 ### Legacy workspace startup fix
 
-The repository's native workspace was on SQLite schema 1. The launcher now points users at `--migrate-copy` when a protected workspace needs schema 4. The command verifies a fresh copy, applies the existing migrations to it and retains the recovery point. Use `--data-dir` to launch the new workspace. The README also records the Docker full-backup transfer to native. [Migration and transfer instructions](../README.md#migrate-an-older-native-workspace)
+The repository's native workspace was on SQLite schema 1. The launcher now points users at `--migrate-copy` when a protected workspace needs schema 4. The command verifies a fresh copy, applies the existing migrations to it and retains the recovery point. Use `--data-dir` to launch the new workspace. The workspace guide also records the Docker full-backup transfer to native. [Migration and transfer instructions](workspaces.md#migrate-an-older-native-workspace)
 
 The real source was inspected read-only. An isolated copy migrated from 1 to 4 and served the original study records before clean shutdown. Original file contents and modification times matched. The 38 focused migration and storage tests passed, including portable restore with shared PDFs. Graphify was refreshed incrementally.
 
 ### Docker source and background launcher
 
-Read-only inspection confirmed that the production Docker named volume and the repository's native data are different workspaces. The production records remain in the Docker volume, and the native workspace also has distinct records. Restore Docker's full export into a new native workspace and retain both original workspaces. [Docker transfer instructions](../README.md#move-from-docker-to-native)
+Read-only inspection confirmed that the production Docker named volume and the repository's native data are different workspaces. The production records remain in the Docker volume, and the native workspace also has distinct records. Restore Docker's full export into a new native workspace and retain both original workspaces. [Docker transfer instructions](workspaces.md#move-from-docker-to-native)
 
-The background launcher opens the system browser, reuses a healthy tracker for the selected workspace, logs under `.desktop/` and provides authenticated graceful shutdown. The foreground launcher remains available. Linux smoke checks covered launch, browser invocation, foreground and background reuse, workspace and port conflicts, and graceful shutdown. Fifteen focused Python tests passed. The Windows launch and stop scripts still need native verification. [Background launch instructions](../README.md#run-without-a-terminal)
+The background launcher opens the system browser, reuses a healthy tracker for the selected workspace, logs under `.desktop/` and provides authenticated graceful shutdown. The foreground launcher remains available. Linux smoke checks covered launch, browser invocation, foreground and background reuse, workspace and port conflicts, and graceful shutdown. Fifteen focused Python tests passed. The Windows launch and stop scripts still need native verification. [Background launch instructions](../README.md#run-in-the-background)
 
 ### 2028 syllabus catalogue
 
@@ -47,7 +57,7 @@ The desktop bundle covers these official Cambridge editions. The catalogue recor
 
 The earlier-year comparison covered numbered headings, their hierarchy and paper availability. Typography-only changes do not create new entries. Official updates were checked for changes to syllabus content and assessment routes. Science practical papers use the practical-skill headings. Computer Science Paper 4 filters out the low-level and declarative programming entries.
 
-Schema 5 adds subject selections and links to existing topic UUIDs. Guarded migration leaves study documents and journal history intact. Preview and apply reconcile existing topics without reassigning mark rows. Full backups round-trip the catalogue links and still accept older backups. All 47 focused Python tests and both frontend test suites passed. Firefox verified the 2028 Mathematics setup and ordered paper-specific marking choices over loopback at desktop and narrow widths. [Setup and upgrade instructions](../README.md#populate-syllabus-topics)
+Schema 5 adds subject selections and links to existing topic UUIDs. Guarded migration leaves study documents and journal history intact. Preview and apply reconcile existing topics without reassigning mark rows. Full backups round-trip the catalogue links and still accept older backups. All 47 focused Python tests and both frontend test suites passed. Firefox verified the 2028 Mathematics setup and ordered paper-specific marking choices over loopback at desktop and narrow widths. [Setup and upgrade instructions](desktop-guide.md#populate-syllabus-topics)
 
 Population now uses main topics across all five subjects. The full catalogue still records the hierarchy. Existing subtopic links remain available as historical tags, and analytics groups their marks under the corresponding main heading. Ordinary labels omit edition details. This refinement uses the existing schema and backup format. All 43 focused Python tests and both frontend suites passed. Firefox verified the rollup and the saved subtopic in marking.
 
@@ -59,18 +69,18 @@ Rebuilt the installed frontend and checked the Settings topic list in Firefox wi
 
 ### Incremental desktop updates
 
-After `git pull`, run `./start.sh --update` on Linux or macOS, or `.\start.cmd --update` on Windows. Keep the usual workspace, port and launch options. The launcher fingerprints Python and Node dependency inputs, frontend sources and build output, backend code and the syllabus catalogue. It records successful preparation locally and retries interrupted steps. Documentation edits skip the toolchain. [Update and failure handling](../README.md#update-a-desktop-checkout)
+Stop the running instance before pulling release changes. Run `./start.sh --update` on Linux or macOS, or `.\start.cmd --update` on Windows. Keep the usual workspace, port and launch options. The launcher fingerprints Python and Node dependency inputs, frontend sources and build output, backend code and the syllabus catalogue. It records successful preparation locally and retries interrupted steps. Documentation edits skip the toolchain. [Update and failure handling](../README.md#update-the-tracker)
 
-An older SQLite database needs an explicit `--data-dir`. Stop all processes using that workspace and use the existing verified backup and migration path through `--update`. A matching background instance on the selected port can shut down automatically. Interrupted migrations can be retried against the same path. Keep the recovery point and use a new workspace for recovery if verification fails. [Migration and recovery](../README.md#upgrade-a-desktop-workspace-schema)
+An older SQLite database needs an explicit `--data-dir`. Stop all processes using that workspace and use the existing verified backup and migration path through `--update`. A matching background instance on the selected port can shut down automatically. Interrupted migrations can be retried against the same path. Keep the recovery point and use a new workspace for recovery if verification fails. [Migration and recovery](workspaces.md#upgrade-a-desktop-workspace-schema)
 
 Linux smoke tests used disposable workspaces and covered background reuse and restart, foreground startup without Node on PATH, selective preparation, failed-build retry, and schema 1 to 5 migration with a verified recovery copy. The five updater regressions, three JavaScript suites, Ruff, ESLint, TypeScript and the production build passed. The full Python suite retained the existing pairing test failure in `test_v2_rollback_and_repeat`, reproduced on the starting commit.
 
-- [ ] Native macOS setup, incremental update, workspace locks, migration and recovery smoke tests.
+- [ ] Complete macOS regression checks, including incremental updates, workspace locks, migration and recovery.
 - [ ] Native Windows setup, batch launch and shutdown, incremental update, and exclusive workspace locking and verified recovery on NTFS.
 
 ### Question notes and Error Log
 
-The seventh desktop tab shows saved notes from question and subquestion rows. It includes drafts, full-mark answers and retakes. The page groups existing primary topic links in syllabus order, rolls historic subtopics into their catalogue groups, and links directly to the original attempts. Search and filters work offline. [Usage and verification steps](../README.md#question-notes-and-error-log)
+The seventh desktop tab shows saved notes from question and subquestion rows. It includes drafts, full-mark answers and retakes. The page groups existing primary topic links in syllabus order, rolls historic subtopics into their catalogue groups, and links directly to the original attempts. Search and filters work offline. [Usage and verification steps](desktop-guide.md#question-notes-and-error-log)
 
 The milestone uses the existing `attempts.rows[].note` string and the existing revision, SQLite schema and portable backup format. It needs no migration or incremental updater change. The shared record format remains compatible with the paused Android implementation. That build still has a single-line note editor, so multiline display and editing need validation before claiming Android support. Android UI, storage and synchronisation work remain deferred.
 

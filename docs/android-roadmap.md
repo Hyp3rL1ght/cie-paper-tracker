@@ -2,7 +2,7 @@
 
 Phases 1–6 passed verification. Phase 7 passed the release regression suite and physical eight-character enrolment. The release retains two deferred physical checks. See the [Phase 7 release verification](android-pairing.md#release-verification).
 
-[Architecture](android-architecture.md) · [Protocol and failure tests](sync-protocol.md) · [Development commands](../README.md#android-branch-development-port-8081)
+[Architecture](android-architecture.md) · [Protocol and failure tests](sync-protocol.md) · [Development commands](android-dev-workflow.md#android-branch-development-port-8081)
 
 ## Resuming Android
 
@@ -51,7 +51,7 @@ Verify the EndeavourOS toolchain and use a DEV-only APK in the existing reposito
 
 Introduce typed repositories, change subscription, platform file services and shared calculations. Replace direct API calls and links in screens. Keep the HTTP adapter compatible. Test all six sections, imports, previews, PDFs, draft guards, thresholds and analytics through the adapter. Accept when screens no longer construct backend URLs and desktop behaviour and tests remain intact.
 
-The [browser implementation](android-architecture.md#phase-4-browser-implementation) preserves the Phase 3 APK's read-only scope. Follow the [verification checklist](../README.md#phase-4-browser-parity) and record the physical regression results separately from host tests.
+The [browser implementation](android-architecture.md#phase-4-browser-implementation) preserves the Phase 3 APK's read-only scope. Follow the [verification checklist](android-dev-workflow.md#phase-4-browser-parity) and record the physical regression results separately from host tests.
 
 ### 5. Migration and laptop journaling
 
