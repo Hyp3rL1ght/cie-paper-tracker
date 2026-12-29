@@ -5,10 +5,12 @@ Track Cambridge International AS and A-level past papers on your own computer. S
 | Platform | Testing status |
 | --- | --- |
 | Linux | Native launcher, updates and the latest LaTeX fix verified in Firefox. |
-| macOS | Initial native testing completed. Final regression testing for today's preview is pending. |
+| macOS | Native smoke tests passed on `ab230bc`. The testing preview is ready to share. |
 | Windows | Native setup is documented. The complete Windows workflow still needs testing. |
 
-Development is on `public/desktop`. The latest verified application checkpoint is `bd5a936`. Android is [paused](docs/android-roadmap.md#resuming-android).
+Development is on `public/desktop`. The latest verified application checkpoint is `ab230bc`. At least one February/March 2026 paper failed automatic threshold extraction during Mac testing. Other sessions worked, and the cause is still unknown. [Verification results and limits](docs/development.md#macos-preview-verification)
+
+Android development is [paused at Stage 8.3](docs/android-roadmap.md#resuming-android).
 
 ## 1. Install the required tools
 
@@ -87,7 +89,7 @@ py -3.14 desktop.py setup
 
 On the [GitHub Releases page](https://github.com/Hyp3rL1ght/cie-paper-tracker/releases), choose a published release and download **Assets → Source code (zip)**. Extract it into a new folder. In Terminal or PowerShell, type `cd ` followed by the full path of the extracted folder in quotes and press Enter. Run the setup command above from the folder that contains `desktop.py`.
 
-The tracker can set up and run without Git. You can skip the Git install and the `git clone` command for this option. Install the other required tools, then start the tracker below.
+The source ZIP was tested on Linux. It still needs a separate test on macOS. You can skip the Git install and the `git clone` command for this option. Install the other required tools, then start the tracker below.
 
 A ZIP folder cannot use `git pull`. To move to a new release, download and extract it into another folder and [transfer your records with a full backup](docs/workspaces.md#update-from-a-release-zip). Keep the old folder until you check your records and PDFs in the new one.
 
@@ -140,6 +142,6 @@ Back up before moving study data or upgrading an older database. Stop every trac
 ## More help
 
 - [Using the tracker: all seven tabs, syllabus topics, LaTeX and exports](docs/desktop-guide.md)
-- [Test today's macOS preview](docs/development.md#macos-preview-checklist)
+- [macOS preview smoke-test checklist](docs/development.md#macos-preview-checklist)
 - [Desktop roadmap and verification history](docs/desktop-roadmap.md)
 - [Legacy Docker and Tailscale setup](docs/legacy-docker.md)

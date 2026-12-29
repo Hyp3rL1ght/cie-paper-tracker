@@ -13,13 +13,13 @@ Automatic synchronisation, handwritten notes and further Android work are deferr
 
 ## macOS testing preview · 29 December 2026
 
-Initial native macOS compatibility testing is complete. The setup guide covers the older Python found first in the shell, missing Node.js or npm, and the case where Cambridge PDF discovery works but Poppler extraction is unavailable. Stopping the running instance before updating and selecting the workspace by absolute path was a workaround. Its cause is still unknown.
+**Ready for distribution.** The final native macOS smoke tests passed on `ab230bc` on `public/desktop`. They covered the frontend build and launch, existing data preservation, syllabus topic selection and tagging, Error Log classification and filtering, LaTeX Edit and Preview, repeated calligraphic equations, mhchem, PDF and Markdown exports, offline operation, and restart persistence. [Verification record and known limitations](development.md#macos-preview-verification)
 
-The latest verified application checkpoint is `bd5a936`. Linux Firefox verified LaTeX preview, Error Log, vector PDF and raw Markdown export, including the calligraphic glyph-table fix. At this checkpoint the Python suite passed 83 of 84 tests. The existing failure is `test_pairing.Pairing.test_v2_rollback_and_repeat`.
+Initial Mac testing uncovered problems with an older Python first in the shell, missing Node.js or npm, and missing Poppler. The setup guide covers these prerequisites. Stopping the running instance before updating and selecting the workspace by absolute path was a workaround. Its cause is still unknown.
 
-A source ZIP built from that checkpoint passed clean setup and launch on Linux with a disposable workspace. The extracted folder had no `.git` directory, and Git was absent from the command search path during setup and launch. Native Mac and Windows ZIP checks remain pending.
+Linux Firefox verified LaTeX preview, Error Log, vector PDF and raw Markdown export, including the calligraphic glyph fix at `bd5a936`. A source ZIP from that checkpoint also passed clean setup and launch on Linux with a disposable workspace. The extracted folder had no `.git` directory, and Git was absent from the command search path.
 
-The recent features still need a final native macOS regression pass. Android stays paused at the host-verified Stage 8.3 checkpoint `bc242ec`. [Mac preview checklist](development.md#macos-preview-checklist)
+At least one February/March 2026 threshold extraction failed during Mac testing while other sessions worked. The cause is unconfirmed. Native Windows verification and independent macOS source ZIP testing remain pending. The Android pairing rollback test failure remains open, and Android stays paused at the host-verified Stage 8.3 checkpoint `bc242ec`.
 
 ## Docker-free desktop progress
 
@@ -75,7 +75,7 @@ An older SQLite database needs an explicit `--data-dir`. Stop all processes usin
 
 Linux smoke tests used disposable workspaces and covered background reuse and restart, foreground startup without Node on PATH, selective preparation, failed-build retry, and schema 1 to 5 migration with a verified recovery copy. The five updater regressions, three JavaScript suites, Ruff, ESLint, TypeScript and the production build passed. The full Python suite retained the existing pairing test failure in `test_v2_rollback_and_repeat`, reproduced on the starting commit.
 
-- [ ] Complete macOS regression checks, including incremental updates, workspace locks, migration and recovery.
+- [ ] Verify macOS workspace locking, migration and recovery separately from the preview smoke tests.
 - [ ] Native Windows setup, batch launch and shutdown, incremental update, and exclusive workspace locking and verified recovery on NTFS.
 
 ### Question notes and Error Log
@@ -94,6 +94,7 @@ Linux Firefox verified direct downloads in both formats for all three scopes. Th
 
 - Basic mathematical notation is available in desktop question notes, the Error Log, vector PDF and editable Markdown. The shared, local MathJax renderer supports inline and display equations and mhchem. Stored notes remain plain text.
 - Linux Firefox verified Edit and Preview, restart and backup restore, raw-text search, narrow layouts and offline downloads. The A4 PDF used vector paths and wrapped a long display equation. A disposable Linux update installed the locked dependencies and preserved raw notes at schema 5.
-- [ ] Native macOS testing release smoke checks for the dependency update, marking and Error Log rendering, download handling and PDF viewing. Repeat on Windows when that platform is available.
+- [x] Native macOS testing preview smoke tests for marking, the Error Log, LaTeX and exports on `ab230bc`.
+- [ ] Verify those workflows on native Windows.
 - [ ] Visual equation editing, insertion toolbars, syntax highlighting, autocomplete, handwriting recognition, image notes, and full Markdown editing.
 - [ ] Automatic mistake analysis and application theme switching.

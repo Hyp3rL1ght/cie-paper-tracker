@@ -31,9 +31,28 @@ Tests use temporary directories. They cover marking validation, exact grade boun
 
 If preparation fails or is interrupted, read the terminal output, let any still-running install or build finish, and rerun the same update command. The last successful preparation is kept and interrupted install or build steps are retried, even if you revert the checkout. If the background server fails to start after preparation, check the existing `.desktop/<port>.log` or run the launcher in the foreground.
 
+## macOS preview verification
+
+The final manual smoke tests passed on native macOS at `ab230bc` on `public/desktop`. The macOS testing preview is ready for distribution.
+
+- The frontend built and launched. Existing study data was preserved.
+- Syllabus topic selection and question tagging worked.
+- The Error Log opened, and error classification and filtering worked.
+- LaTeX Edit and Preview, repeated calligraphic equations, and mhchem worked.
+- PDF and Markdown exports worked.
+- The tracker worked offline, and saved data was still present after restart.
+
+### Known limitations
+
+- Automatic threshold extraction failed for at least one February/March 2026 paper. Other exam sessions worked. The cause is unconfirmed. [Manual threshold entry](desktop-guide.md#cambridge-threshold-retrieval)
+- Native Windows verification remains pending.
+- Source ZIP setup and launch were verified on Linux. The ZIP installation path has not been verified independently on macOS.
+- The existing Python Android pairing rollback test failure, `test_pairing.Pairing.test_v2_rollback_and_repeat`, remains open. The last recorded full Linux Python run passed the other 83 tests.
+- Android development remains [paused at Stage 8.3](android-roadmap.md#resuming-android).
+
 ## macOS preview checklist
 
-The latest verified application checkpoint is `bd5a936`. Verify that your test checkout includes that commit. Initial native macOS testing is complete. The recent LaTeX and Error Log changes still need a full pass on a Mac.
+Use this checklist to repeat the smoke tests. Verify that your checkout includes `ab230bc` or the newer checkpoint you intend to test.
 
 1. Follow the [macOS setup steps](../README.md#macos). Confirm that `python3` is 3.13 or 3.14, `node` and `npm` are available, and `pdftotext -v` works. Run setup from the checkout. Stop any running tracker from this checkout before updating.
 
@@ -52,5 +71,3 @@ The latest verified application checkpoint is `bd5a936`. Verify that your test c
 4. Stop with **Ctrl+C** and reopen the same test workspace with `./start.sh --data-dir "$preview_workspace" --port 8082`. Check the saved draft and topic tags. Filter the Error Log, follow a question link back to Mark paper, and export both formats under the same filters. In the PDF, check equation placement and page margins. Confirm that invalid math shows its source and a warning. In Markdown, check the original LaTeX delimiters.
 
 5. If testing thresholds, use a paper with an official threshold PDF. Check that the tracker extracts the marks as well as finding the PDF. Use [the backup guide](workspaces.md#back-up-and-restore) to test a full restore into another empty workspace. Stop the preview when finished.
-
-The known Python failure at this checkpoint is `test_pairing.Pairing.test_v2_rollback_and_repeat`. The Linux run passed the other 83 tests. Keep this result separate from any new macOS failures.
