@@ -17,14 +17,11 @@ class SyllabusTest(unittest.TestCase):
         self.root = Path(workspace.name)
         self.enterContext(patch.object(store, "ROOT", self.root))
         store.initialize()
-        self.subjects = {r["code"]: r["id"] for r in main.state()["subjects"]}
-        for code, name in {
-            "9700": "Biology",
-            "9708": "Economics",
-            "9609": "Business",
-            "9990": "Psychology",
-        }.items():
-            self.subjects[code] = self.create("subjects", code=code, name=name)["id"]
+        self.assertEqual(main.state()["subjects"], [])
+        self.subjects = {
+            code: self.create("subjects", code=code, name=name)["id"]
+            for code, name in main.syllabus_options()["names"].items()
+        }
 
     def create(self, kind, **fields):
         uid = uuid4()
@@ -452,7 +449,8 @@ class SyllabusTest(unittest.TestCase):
     def test_v4_migration_and_backup_round_trip(self):
         with patch.object(store, "ROOT", self.root / "old"):
             with store.database() as db:
-                for version, migrate in enumerate(store.MIGRATIONS[:4], 1):
+                legacy_migrations = (domain.create_v1, *store.MIGRATIONS[1:4])
+                for version, migrate in enumerate(legacy_migrations, 1):
                     migrate(db)
                     db.execute(f"pragma user_version={version}")
                 before = domain.snapshot(db)

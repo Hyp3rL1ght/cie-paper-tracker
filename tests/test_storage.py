@@ -29,7 +29,7 @@ class WorkspaceTest(unittest.TestCase):
         root.start()
         self.addCleanup(root.stop)
         store.initialize()
-        self.subject = main.state()["subjects"][0]["id"]
+        self.subject = self.add("subjects", code="9709", name="Mathematics")["id"]
         self.component = self.add(
             "components", subject=self.subject, name="1", variant="2", stage="AS"
         )

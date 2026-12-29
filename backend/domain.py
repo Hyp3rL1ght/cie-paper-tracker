@@ -38,6 +38,7 @@ def schema(db):
 
 
 def create_v1(db):
+    """Reproduce the original seeded v1 workspace for compatibility tests."""
     schema(db)
     for code, name in [
         ("9709", "Mathematics"),

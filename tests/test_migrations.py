@@ -334,7 +334,7 @@ class Journal(Isolated):
         self.assertTrue(all(r == results[0] for r in results))
         self.assertEqual([x["revision"] for x in results[0]], [1, 1])
         first = self.state()
-        self.assertEqual(len(first[1][3]), 7)
+        self.assertEqual(len(first[1][3]), 2)
         altered = journal.Change(
             "subjects",
             self.a.id,
@@ -508,7 +508,11 @@ class Journal(Isolated):
         from uuid import UUID
 
         with store.database() as db:
-            subject = domain.snapshot(db)["subjects"][0]["id"]
+            subject = store.save(
+                db,
+                "subjects",
+                {"id": journal.uid(), "code": "9709", "name": "Mathematics"},
+            )["id"]
             component = store.save(
                 db,
                 "components",

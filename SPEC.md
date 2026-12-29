@@ -9,7 +9,7 @@ Use references/dashboard.png and references/idea-board.png as the primary visual
 Suggested CSS tokens: background #141623, surface #1D2031, raised #292D43, teal #397B80, blue #79A6C9, green #83BCA5, peach #E6B18E, rose #C58DA5, lavender #A49BC9. Use readable light text and muted secondary text. Use Lucide icons. Keep desktop layouts spacious and mobile layouts usable.
 
 ## Subjects
-Seed editable subjects: Mathematics 9709, Physics 9702, Chemistry 9701, Further Mathematics 9231, Computer Science 9618. Support AS/A2 and configurable components, variants and syllabus-version-specific topic lists. Do not assume every component or variant exists in every session. Allow custom subjects and topics. Never treat mockup codes or marks as authoritative.
+New desktop workspaces start with no enabled subjects. Settings offers Mathematics 9709, Physics 9702, Chemistry 9701, Further Mathematics 9231, Computer Science 9618, Biology 9700, Economics 9708, Business 9609 and Psychology 9990. Users can add custom subjects and topics. Keep existing subjects and syllabus selections during updates, migrations and restores. Support AS/A2 and configurable components, variants and syllabus-version-specific topic lists. Do not assume every component or variant exists in every session. Never treat mockup codes or marks as authoritative.
 
 ## Pages and workflows
 ### Dashboard

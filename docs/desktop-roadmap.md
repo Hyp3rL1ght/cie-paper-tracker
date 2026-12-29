@@ -69,7 +69,7 @@ Rebuilt the installed frontend and checked the Settings topic list in Firefox wi
 
 ### Incremental desktop updates
 
-Stop the running instance before pulling release changes. Run `./start.sh --update` on Linux or macOS, or `.\start.cmd --update` on Windows. Keep the usual workspace, port and launch options. The launcher fingerprints Python and Node dependency inputs, frontend sources and build output, backend code and the syllabus catalogue. It records successful preparation locally and retries interrupted steps. Documentation edits skip the toolchain. [Update and failure handling](../README.md#update-the-tracker)
+Stop the running instance before pulling release changes. Run `./start.sh --update` on Linux or macOS, or `.\start.cmd --update` on Windows. Keep the usual workspace, port and launch options. The launcher fingerprints Python and Node dependency inputs, frontend sources and build output, backend code and the syllabus catalogue. It records successful preparation locally and retries interrupted steps. Documentation edits skip the toolchain. [Update and failure handling](../README.md#update-an-existing-git-installation)
 
 An older SQLite database needs an explicit `--data-dir`. Stop all processes using that workspace and use the existing verified backup and migration path through `--update`. A matching background instance on the selected port can shut down automatically. Interrupted migrations can be retried against the same path. Keep the recovery point and use a new workspace for recovery if verification fails. [Migration and recovery](workspaces.md#upgrade-a-desktop-workspace-schema)
 
@@ -99,8 +99,10 @@ Linux Firefox verified direct downloads in both formats for all three scopes. Th
 - [ ] Visual equation editing, insertion toolbars, syntax highlighting, autocomplete, handwriting recognition, image notes, and full Markdown editing.
 - [ ] Automatic mistake analysis and application theme switching.
 
-### Additional AS & A Level subjects
+### Desktop Preview 2
 
 The `feature/additional-subjects` branch adds Biology 9700, Economics 9708, Business 9609 and Psychology 9990. Each has offline syllabus topics and subtopics, AS and A2 setup, full A Level setup, and paper variants drawn from Cambridge's published tables. Cambridge's per-paper marks and weightings appear in syllabus setup. Individual grades continue to use verified raw component thresholds. [Subject coverage, sources and setup](additional-subjects.md)
 
 Linux Firefox verified syllabus setup, detailed marking, Analytics, the Error Log and both exports for all four subjects. Threshold verification covered 143 raw component rows in 12 Cambridge PDFs from the March, June and November 2025 series, plus a live June lookup for each subject. A disposable workspace from the desktop release and its portable backup kept their records at schema 5. The existing Android pairing rollback test still fails. Native macOS and Windows checks for this feature are pending.
+
+New workspaces now start with an empty subject list. Students enable subjects in Settings and choose the syllabus they want. Updating and restoring keep existing records and syllabus selections. [Preview 2 release notes](desktop-preview-2.md)

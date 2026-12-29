@@ -32,6 +32,7 @@ import { Settings } from "./Catalog";
 import { Papers } from "./Papers";
 import { MarkPage } from "./Mark";
 import { ErrorLog } from "./ErrorLog";
+import { Empty } from "./ui";
 import "./style.css";
 
 const android = import.meta.env.MODE === "android";
@@ -279,6 +280,13 @@ function App() {
                   Retry loading workspace
                 </button>
               )}
+            </section>
+          ) : !android && !d.subjects.length && page !== "Settings" && !attemptLink ? (
+            <section className="panel">
+              <Empty title="No subjects enabled">
+                Add a subject in Settings → Subjects to start tracking your papers.
+              </Empty>
+              <button onClick={() => void go("Settings")}>Open Settings</button>
             </section>
           ) : (
             <>

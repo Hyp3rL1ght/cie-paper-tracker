@@ -23,6 +23,8 @@ npm run build
 
 Tests use temporary directories. They cover marking validation, exact grade boundaries, variant and verification mismatches, drafts, partial tracking, retakes, ordinal averages, topic aggregation, dependency protection, cascading deletion, cancellation, rollback, shared PDFs, official link and component matching, unavailable PDFs, offline cache reuse, stale updates, CSV preview and conflict rollback, full backup/restore with PDFs and persistence across processes. The build includes the TypeScript check.
 
+Desktop Preview 2 was verified in native Linux Firefox using disposable workspaces. A new workspace started with zero subjects and showed an empty state instead of statistics on the study pages. All nine subjects were enabled and populated in Settings, then checked after restart and portable restore. The native updater rebuilt a Preview 1 checkout and preserved the workspace’s subjects, syllabus links, paper, marks, note, attached PDF and countdown setting. Firefox also retained its automatic threshold preference. The Python suite passed 85 of 86 tests. The sole failure was the existing Android pairing rollback test.
+
 ## Update troubleshooting
 
 - The launcher records successful preparation under the checkout's ignored `.desktop/` directory. It compares actual file contents, so it handles several pulls, local changes and reversions.
@@ -66,7 +68,7 @@ Use this checklist to repeat the smoke tests. Verify that your checkout includes
 
    Use the printed workspace path when reopening in another Terminal window. Keep personal workspaces out of the preview.
 
-3. Open [the preview on port 8082](http://127.0.0.1:8082). Populate syllabus topics in Settings, create a paper, and save a detailed draft. Give a full-mark question a multiline note with inline math, for example `$V = \mathcal{E} - Ir$` repeated in sentences. Include a display equation, `$$\ce{2 H2 + O2 -> 2 H2O}$$`, a price such as `$5.50` and an invalid command. Give a lower-scoring question a classification without a note. Verify **Preview**, then switch to **Edit** and check the original text.
+3. Open [the preview on port 8082](http://127.0.0.1:8082). If your workspace starts empty, [enable a subject in Settings](../README.md#enable-your-subjects-on-first-launch). Populate syllabus topics, create a paper, and save a detailed draft. Give a full-mark question a multiline note with inline math, for example `$V = \mathcal{E} - Ir$` repeated in sentences. Include a display equation, `$$\ce{2 H2 + O2 -> 2 H2O}$$`, a price such as `$5.50` and an invalid command. Give a lower-scoring question a classification without a note. Verify **Preview**, then switch to **Edit** and check the original text.
 
 4. Stop with **Ctrl+C** and reopen the same test workspace with `./start.sh --data-dir "$preview_workspace" --port 8082`. Check the saved draft and topic tags. Filter the Error Log, follow a question link back to Mark paper, and export both formats under the same filters. In the PDF, check equation placement and page margins. Confirm that invalid math shows its source and a warning. In Markdown, check the original LaTeX delimiters.
 

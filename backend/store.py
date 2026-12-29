@@ -38,7 +38,7 @@ def migrate_v2(db):
 
 
 MIGRATIONS = (
-    domain.create_v1,
+    domain.schema,
     migrate_v2,
     journal.registration_schema,
     journal.delivery_schema,

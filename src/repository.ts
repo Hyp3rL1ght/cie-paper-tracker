@@ -74,6 +74,7 @@ export type SyllabusTopics = {
 };
 export interface SyllabusService {
   options(): Promise<{
+    names: Record<string, string>;
     subjects: Record<string, {
       years: number[];
       edition: string;

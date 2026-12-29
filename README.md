@@ -4,11 +4,11 @@ Track Cambridge International AS and A-level past papers on your own computer. S
 
 | Platform | Testing status |
 | --- | --- |
-| Linux | Native launcher, updates and the latest LaTeX fix verified in Firefox. |
-| macOS | Native smoke tests passed on `ab230bc`. The testing preview is ready to share. |
-| Windows | Native setup is documented. The complete Windows workflow still needs testing. |
+| Linux | Desktop Preview 2 verified in native Firefox, including the four new subjects. |
+| macOS | Preview 1 passed native smoke tests. Preview 2 and the new subjects still need a native check. |
+| Windows | Setup commands are available. Native verification is pending. |
 
-Development is on `public/desktop`. The latest verified application checkpoint is `ab230bc`. At least one February/March 2026 paper failed automatic threshold extraction during Mac testing. Other sessions worked, and the cause is still unknown. [Verification results and limits](docs/development.md#macos-preview-verification)
+Grades are for individual papers. The tracker does not calculate an overall AS or A Level grade. At least one February/March 2026 paper failed automatic threshold extraction during Mac testing. Other sessions worked, and the cause is still unknown. [Preview 2 release notes](docs/desktop-preview-2.md)
 
 Android development is [paused at Stage 8.3](docs/android-roadmap.md#resuming-android).
 
@@ -97,6 +97,26 @@ A ZIP folder cannot use `git pull`. To move to a new release, download and extra
 
 **Start in the terminal** with `./start.sh` on macOS or Linux, or `.\start.cmd` on Windows. Open [http://127.0.0.1:8080](http://127.0.0.1:8080) in your browser. Press **Ctrl+C** in the terminal to stop. After setup, the tracker runs offline.
 
+### Enable your subjects on first launch
+
+1. Open **Settings → Subjects → Add subject**.
+2. Choose a **Supported subject** and save it. Repeat for each subject you study.
+3. **Set up syllabus** opens after you save. Choose your exam year, stage and papers, then choose **Preview topics → Apply syllabus topics**.
+
+New workspaces start with no enabled subjects. Updates keep the subjects and syllabuses you already use.
+
+| Subject | Bundled syllabus editions |
+| --- | --- |
+| Mathematics (9709) | 2026–2027, 2028–2030 |
+| Physics (9702) | 2025–2027, 2028–2030 |
+| Chemistry (9701) | 2028–2030 |
+| Further Mathematics (9231) | 2026–2027, 2028–2030 |
+| Computer Science (9618) | 2026, 2027–2029 |
+| Biology (9700) | 2025–2027, 2028–2030 |
+| Economics (9708) | 2023–2025, 2026–2028, 2029 |
+| Business (9609) | 2023–2025, 2026–2028, 2029 |
+| Psychology (9990) | 2024–2026, 2027, 2028–2030 |
+
 ### Run in the background
 
 This is optional. Stop the terminal session before trying it. The first command starts the tracker and opens your browser. The second command stops it when you are done.
@@ -108,26 +128,27 @@ This is optional. Stop the terminal session before trying it. The first command 
 
 On Windows you can also double-click `launch-desktop.cmd` and `stop-desktop.cmd`. If port 8080 is busy, add `--port 8082` when starting and stopping, and use the browser address shown by the launcher. Background logs are in `.desktop/8080.log` by default.
 
-## Update the tracker
+## Update an existing Git installation
 
-1. Stop the tracker. Use **Ctrl+C** for a terminal session or the background stop command above. Wait for it to stop.
-2. In the tracker folder, paste the commands for your system. The first downloads published changes. The second prepares the update and starts the tracker in the background.
+If the tracker is running in a terminal, press **Ctrl+C** there first. In the tracker folder, run these commands in order. They stop any background instance, download the published changes, then prepare and start the updated tracker.
 
-   **macOS and Linux**
+**macOS and Linux**
 
-   ```sh
-   git pull --ff-only
-   ./start.sh --update --background
-   ```
+```sh
+./start.sh --stop
+git pull --ff-only
+./start.sh --update
+```
 
-   **Windows**
+**Windows**
 
-   ```powershell
-   git pull --ff-only
-   .\start.cmd --update --background
-   ```
+```powershell
+.\start.cmd --stop
+git pull --ff-only
+.\start.cmd --update
+```
 
-If you normally use another workspace or port, add the same `--data-dir` and `--port` to the update command. On macOS, if an update still fails after stopping the old instance, try the full workspace path. For the default workspace, run `./start.sh --update --background --data-dir "$PWD/data"` from the tracker folder. This was a workaround in initial testing. The cause is still unknown. [Update troubleshooting](docs/development.md#update-troubleshooting)
+Add `--background` to the update command if you want the tracker to run in the background. If you use another workspace or port, use the same `--data-dir` and `--port` when stopping and updating. On macOS, if the update still fails after stopping, use the full workspace path. For the default workspace, use `./start.sh --update --data-dir "$PWD/data"`. This helped during initial testing. The cause is still unknown. [Update troubleshooting](docs/development.md#update-troubleshooting)
 
 ## Workspaces and migration
 

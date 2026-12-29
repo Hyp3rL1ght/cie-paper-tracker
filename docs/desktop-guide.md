@@ -12,7 +12,9 @@
 
 ## Mark your first paper
 
-1. Choose **Papers → Add paper**. Select a configured component or enter the subject, component number, variant and stage from your paper. Enter its exam year and session. You can [enable Biology, Economics, Business and Psychology](additional-subjects.md) in Settings.
+First, [enable your subjects](../README.md#enable-your-subjects-on-first-launch). New workspaces start empty. When you save a supported subject, its syllabus setup opens in Settings.
+
+1. Choose **Papers → Add paper**. Select a configured component or enter the subject, component number, variant and stage from your paper. Enter its exam year and session.
 2. Choose **New attempt**. For quick marking, enter total earned and maximum marks. Detailed marking calculates the total from question rows. Partial tracking uses a separate overall total and displays question coverage. Entering a zero records a scored response. A blank earned mark can stay in a draft.
 3. Optionally populate or create topics in **Settings** and select a **Primary topic** for each question. Add an error type or a note while marking. The journal in Analytics lets you resolve mistakes.
 4. Wait for **Draft saved** or use **Save draft**. Resume from **Mark paper**. Mode changes preserve entered values. Only the selected mode contributes to calculations.
@@ -65,7 +67,7 @@ Both formats share topic ordering, retake identification and statistics. Untagge
 
 PDF generation uses [pdfmake 0.3.16](https://github.com/bpampuch/pdfmake/releases/tag/0.3.16) and bundled DejaVu Sans fonts. The app and PDF share the lazy-loaded MathJax 4.1.3 SVG renderer and matching mhchem font extension. PDF equations are vectors. Long display equations break at supported operators or scale to fit the page. PDF equation paths remain sharp when zoomed. Ordinary text remains selectable. The PDF text font covers Latin, Greek, Cyrillic and many mathematical symbols. Characters outside its coverage are displayed as Unicode code points in the PDF. Markdown retains the original characters.
 
-Question notes and error types use the existing attempt format. Full backups preserve both and the syllabus links. Run the normal [desktop update](../README.md#update-the-tracker) to install the pinned frontend dependency and rebuild. There is no database migration for this feature. On a system with no npm cache, the update needs internet access for the dependency install. Exports work offline after the update.
+Question notes and error types use the existing attempt format. Full backups preserve both and the syllabus links. Run the normal [desktop update](../README.md#update-an-existing-git-installation) to install the pinned frontend dependency and rebuild. There is no database migration for this feature. On a system with no npm cache, the update needs internet access for the dependency install. Exports work offline after the update.
 
 To test these features in a separate workspace, follow the [macOS preview checklist](development.md#macos-preview-checklist).
 

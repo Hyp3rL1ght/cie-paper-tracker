@@ -145,6 +145,7 @@ class SyllabusApply(SyllabusSelection):
 def syllabus_options():
     with store.database(write=False) as db:
         return {
+            "names": syllabus.CATALOGUE["names"],
             "subjects": {
                 code: [
                     {

@@ -253,6 +253,7 @@ class Exchange(unittest.TestCase):
         )
 
     def test_partial_group_rolls_back_and_persists_conflict(self):
+        self.add("subjects", code="9709", name="Mathematics")
         independent, first = self.subject("IN"), self.subject("AA")
         group = self.group(
             self.operation("subjects", first),

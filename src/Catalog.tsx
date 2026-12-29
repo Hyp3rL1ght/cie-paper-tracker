@@ -4,7 +4,7 @@ import { useServices } from "./Services";
 import type { ImportFormat } from "./repository";
 import { AutomaticThresholdSetting } from "./ThresholdLookup";
 import { SyllabusSetup } from "./SyllabusSetup";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   Plus,
   Pencil,
@@ -97,7 +97,22 @@ export function Editor({
   done?: (uid: string) => void;
   defaults?: { paper: string; source?: string };
 }) {
-  const { local } = useServices();
+  const { local, syllabus } = useServices();
+  const [subjectNames, setSubjectNames] = useState<Record<string, string>>({});
+  const [preset, setPreset] = useState("");
+  useEffect(() => {
+    if (!syllabus || k !== "subjects" || item) return;
+    let current = true;
+    syllabus.options().then(({ names }) => {
+      if (current) setSubjectNames(names ?? {});
+    }).catch(() => {
+      // The ordinary subject fields still work if the catalogue cannot load.
+    });
+    return () => { current = false; };
+  }, [syllabus, k, item]);
+  const availableSubjects = Object.entries(subjectNames)
+    .filter(([code]) => !d.subjects.some(subject => subject.code === code))
+    .sort(([, a], [, b]) => a.localeCompare(b));
   const stale = local && item && local.changed(item,d[k].find(x=>x.id===item.id));
   const prev: Record<string, unknown> = Object.fromEntries(
       Object.entries(item || defaults || {}),
@@ -260,8 +275,20 @@ export function Editor({
       <form onSubmit={submit} className="form">
         {k === "subjects" && (
           <>
-            {input("Subject name", "name")}
-            {input("Syllabus code", "code")}
+            {availableSubjects.length > 0 && !item && (
+              <Field label="Supported subject">
+                <select value={preset} onChange={event => setPreset(event.target.value)}>
+                  <option value="">Enter a subject manually</option>
+                  {availableSubjects.map(([code, name]) => (
+                    <option key={code} value={code}>{name} ({code})</option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <div className="form" key={preset}>
+              {input("Subject name", "name", subjectNames[preset])}
+              {input("Syllabus code", "code", preset)}
+            </div>
           </>
         )}
         {k === "components" && componentFields}
@@ -595,7 +622,9 @@ export function Settings({
                     </details>
                   )}
                   {!(k === "topics" ? currentTopics : d[k]).length && (
-                    <Empty title={"No " + title.toLowerCase() + " yet"} />
+                    <Empty title={"No " + title.toLowerCase() + " yet"}>
+                      {k === "subjects" && syllabus ? "Choose Add subject to enable a Cambridge syllabus." : undefined}
+                    </Empty>
                   )}
                   <button
                     disabled={k === "thresholds" && !d.papers.length}

@@ -239,6 +239,12 @@ class Pairing(unittest.TestCase):
         )
 
     def test_corrupt_baseline_blocked(self):
+        with store.database() as db:
+            store.save(
+                db,
+                "subjects",
+                {"id": journal.uid(), "code": "9709", "name": "Mathematics"},
+            )
         auth = self.enroll()
         with store.database() as db:
             db.execute("UPDATE sync_records SET doc_hash='broken'")
@@ -295,7 +301,11 @@ class Pairing(unittest.TestCase):
 
     def test_pages(self):
         with store.database() as db:
-            key = store.snapshot(db)["subjects"][0]["id"]
+            key = store.save(
+                db,
+                "subjects",
+                {"id": journal.uid(), "code": "9709", "name": "Mathematics"},
+            )["id"]
             journal.apply(db, [journal.Change("subjects", key, None)])
             for n in range(1000):
                 store.save(
@@ -315,7 +325,7 @@ class Pairing(unittest.TestCase):
         second = self.client.get(path, headers=headers).json()
         self.assertEqual(first["header"], second["header"])
         rows = json.loads(first["data"]) + json.loads(second["data"])
-        self.assertEqual(len(rows), 1005)
+        self.assertEqual(len(rows), 1001)
         self.assertEqual(sum(x["deleted"] for x in rows), 1)
         self.assertEqual(
             first["header"]["digest"],

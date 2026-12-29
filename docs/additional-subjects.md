@@ -1,6 +1,6 @@
 # Biology, Economics, Business and Psychology
 
-To enable one of the four subjects, open **Settings → Subjects → Add subject** and enter the name and code from the table. Keep using your existing subject entry if it already has that code. Updating the app leaves your subject list and study records intact.
+To enable one of the four subjects, open **Settings → Subjects → Add subject**, choose it from **Supported subject**, then save. Keep using your existing subject entry if it already has that code. Updating the app leaves your subject list and study records intact.
 
 | Subject | Syllabus editions | AS papers | Full A Level papers | Maximum marks by paper |
 | --- | --- | --- | --- | --- |
