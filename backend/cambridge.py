@@ -1,10 +1,15 @@
 """Resolve an official series PDF and verify an exact raw component row."""
 
 import json
+import logging
 import re
+import shutil
 import subprocess
+import sys
+import tempfile
 from dataclasses import dataclass
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -20,6 +25,8 @@ INDEX = (
 )
 MONTHS = {"Feb/Mar": "March", "May/Jun": "June", "Oct/Nov": "November"}
 PDF_LIMIT = 8 * 1024 * 1024
+WINDOWS = sys.platform == "win32"
+LOGGER = logging.getLogger(__name__)
 
 
 COMPONENT_IDENTITY = re.compile(
@@ -198,6 +205,40 @@ def parse_component(text, identity):
     return maximum, bounds, page
 
 
+def extract_text(pdf):
+    tool = shutil.which("pdftotext")
+    if tool is None:
+        raise FileNotFoundError("pdftotext was not found on PATH")
+    command = [str(Path(tool).resolve()), "-layout", "-enc", "UTF-8"]
+    options = {"capture_output": True, "timeout": 8}
+    try:
+        if WINDOWS:
+            # Some Windows builds reject PDF stdin. Use closed regular files
+            # and pass ASCII filenames relative to the private working directory.
+            with tempfile.TemporaryDirectory(prefix="cie-threshold-") as directory:
+                scratch = Path(directory)
+                (scratch / "input.pdf").write_bytes(pdf)
+                subprocess.run(
+                    [*command, "input.pdf", "output.txt"],
+                    cwd=scratch,
+                    check=True,
+                    stdin=subprocess.DEVNULL,
+                    **options,
+                )
+                return (scratch / "output.txt").read_text(encoding="utf-8")
+        return subprocess.run(
+            [*command, "-", "-"], input=pdf, check=True, **options
+        ).stdout.decode("utf-8")
+    except subprocess.CalledProcessError as err:
+        LOGGER.warning(
+            "PDF extraction via %r exited with status %d, stderr: %r",
+            command[0],
+            err.returncode,
+            (err.stderr or b"")[:512].decode("utf-8", errors="backslashreplace"),
+        )
+        raise
+
+
 def retrieve(identity):
     if not (
         re.fullmatch(r"[0-9]{4}", identity.syllabus)
@@ -216,17 +257,10 @@ def retrieve(identity):
         pdf = download(source, PDF_LIMIT)
         if not pdf.startswith(b"%PDF-"):
             raise LookupIssue("review", "Cambridge did not return a readable PDF.")
-        extracted = subprocess.run(
-            ["pdftotext", "-layout", "-enc", "UTF-8", "-", "-"],
-            input=pdf,
-            capture_output=True,
-            check=True,
-            timeout=8,
-        ).stdout.decode("utf-8")
-        maximum, bounds, page = parse_component(extracted, identity)
+        maximum, bounds, page = parse_component(extract_text(pdf), identity)
     except LookupIssue as err:
         raise LookupIssue(err.status, str(err), source) from err
-    except (FileNotFoundError, subprocess.SubprocessError, UnicodeError) as err:
+    except (OSError, subprocess.SubprocessError, UnicodeError) as err:
         raise LookupIssue(
             "review",
             "PDF extraction failed. Open the official PDF to verify the component manually.",

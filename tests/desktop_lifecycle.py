@@ -33,12 +33,13 @@ class DesktopLifecycle(unittest.TestCase):
         self.tmp = Path(
             self.enterContext(tempfile.TemporaryDirectory(prefix="cie-w1-"))
         )
-        self.workspace = self.tmp / "Étude & %USERNAME% data"
+        self.workspace = self.tmp / "Étude 雪 & %USERNAME% data"
         self.other = self.tmp / "other data"
         self.port = free_port()
         self.env = {
             **os.environ,
             "TRACKER_DATA": str(self.workspace),
+            "PYTHONIOENCODING": "cp1252:strict",
             "TRACKER_APPEARANCE_FILE": str(self.tmp / "appearance"),
         }
         self.opener = build_opener(ProxyHandler({}))

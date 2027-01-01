@@ -1,6 +1,8 @@
+import io
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +12,7 @@ import desktop
 import desktop_background as background
 import desktop_update as update
 from backend import domain, recovery, store
+from desktop_console import report
 
 
 class DesktopUpdate(unittest.TestCase):
@@ -112,6 +115,31 @@ class DesktopUpdate(unittest.TestCase):
                     retry.finish()
                 self.assertFalse(retry.pending.exists())
                 self.check_changes()
+
+    def test_preparation_write_failure_preserves_state(self):
+        plan = self.plan()
+        before = plan.state.read_bytes()
+        with (
+            patch.object(update.os, "fsync", side_effect=OSError("disk")),
+            self.assertRaisesRegex(OSError, "^disk$"),
+        ):
+            update.write_state(plan.state, {})
+        self.assertEqual(plan.state.read_bytes(), before)
+        self.assertEqual(list(self.runtime.iterdir()), [plan.state])
+
+    def test_diagnostics_escape_unrepresentable_paths(self):
+        with (
+            io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict") as out,
+            io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict") as err,
+            redirect_stdout(out),
+            redirect_stderr(err),
+        ):
+            report("Study path: Étude 雪")
+            report("Could not open Étude 雪", error=True)
+            self.assertEqual(out.buffer.getvalue(), b"Study path: \xc9tude \\u96ea\n")
+            self.assertEqual(
+                err.buffer.getvalue(), b"Could not open \xc9tude \\u96ea\n"
+            )
 
     def test_workspace_migration_requires_explicit_selection_and_is_retryable(self):
         workspace = self.root / "study workspace"

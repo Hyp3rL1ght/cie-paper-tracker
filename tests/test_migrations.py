@@ -597,9 +597,28 @@ class Transfers(Isolated):
         with store.database() as db:
             old = transfer.backup(db)
             before = history(db)
+        staging_handles = []
+
+        def track_staging(*args, **kwargs):
+            stream = make_staging(*args, **kwargs)
+            staging_handles.append(stream)
+            return stream
+
+        def check_unlink(path, **kwargs):
+            if path.name.startswith(".staging-"):
+                self.assertTrue(staging_handles)
+                self.assertTrue(staging_handles[-1].closed)
+            return unlink(path, **kwargs)
+
+        make_staging = recovery.tempfile.NamedTemporaryFile
+        unlink = Path.unlink
         with (
+            patch.object(
+                recovery.tempfile, "NamedTemporaryFile", side_effect=track_staging
+            ),
+            patch.object(Path, "unlink", autospec=True, side_effect=check_unlink),
             patch("backend.recovery.os.fsync", side_effect=OSError("disk")),
-            self.assertRaises(OSError),
+            self.assertRaisesRegex(OSError, "^disk$"),
         ):
             transfer.put_blob(b"%PDF-new")
         self.assertFalse(list((self.root / "attachments").glob(".staging-*")))
@@ -807,7 +826,7 @@ class Phase8(Isolated):
 
     def test_shared_replay_receipt(self):
         fixture_path = Path(__file__).parent / "fixtures/phase8-replay.json"
-        vector = json.loads(fixture_path.read_text())
+        vector = json.loads(fixture_path.read_text(encoding="utf-8"))
         envelope = vector["request"]
         scope = envelope["scope"]
         with store.database() as db:

@@ -14,6 +14,8 @@ import webbrowser
 from contextlib import closing
 from pathlib import Path
 
+from desktop_console import report
+
 ROOT = Path(__file__).resolve().parent
 RUNTIME = ROOT / ".desktop"
 HOST = "127.0.0.1"
@@ -67,7 +69,7 @@ def use_instance(instance, workspace, port, open_browser):
             f"The tracker on port {port} uses a different workspace. Stop it or choose another port."
         )
     url = f"http://{HOST}:{port}"
-    print(f"Tracker is ready at {url}")
+    report(f"Tracker is ready at {url}")
     if open_browser and not webbrowser.open(url):
         raise RuntimeError(f"The tracker is running. Open {url} in your browser.")
 
@@ -126,7 +128,7 @@ def launch(port, workspace, open_browser):
 def stop(port, *, wait=False):
     instance = request(port)
     if instance is None:
-        print(f"No healthy tracker from this checkout is listening on port {port}.")
+        report(f"No healthy tracker from this checkout is listening on port {port}.")
         return
     if not instance.get("background"):
         raise RuntimeError(
@@ -145,7 +147,7 @@ def stop(port, *, wait=False):
         raise RuntimeError(
             f"The tracker did not accept the stop request. Check {RUNTIME / f'{port}.log'}."
         )
-    print(f"Tracker on port {port} is shutting down gracefully.")
+    report(f"Tracker on port {port} is shutting down gracefully.")
 
     if wait:
         deadline = time.monotonic() + START_TIMEOUT

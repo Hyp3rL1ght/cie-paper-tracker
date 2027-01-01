@@ -12,7 +12,7 @@ from backend import domain, journal, recovery, store, transfer
 class AndroidCompatibility(unittest.TestCase):
     def test_shared_fixture(self):
         fixture = Path(__file__).parent / "fixtures" / "standalone.json"
-        portable = json.loads(fixture.read_text())
+        portable = json.loads(fixture.read_text(encoding="utf-8"))
         tables, files = recovery.stage(portable)
         self.assertEqual(tables, portable["tables"])
         self.assertFalse(files)
@@ -35,11 +35,13 @@ class AndroidCompatibility(unittest.TestCase):
             self.assertEqual(transfer.backup(db), portable)
             self.assertEqual(
                 transfer.export_csv(db).replace("\r\n", "\n"),
-                fixture.with_suffix(".csv").read_text(),
+                fixture.with_suffix(".csv").read_text(encoding="utf-8"),
             )
             android = Path("android/tracker/build/interop")
             if android.is_dir():
-                exported = json.loads((android / "study.json").read_text())
+                exported = json.loads(
+                    (android / "study.json").read_text(encoding="utf-8")
+                )
                 # A CSV merge retains all five original Android seed subjects.
                 with closing(sqlite3.connect(":memory:")) as seeded:
                     domain.create_v1(seeded)
@@ -47,7 +49,9 @@ class AndroidCompatibility(unittest.TestCase):
                 for table, items in tables.items():
                     expected[table].extend(items)
                 self.assertEqual(recovery.stage(exported)[0], expected)
-                stats = transfer.import_csv(db, (android / "study.csv").read_text())
+                stats = transfer.import_csv(
+                    db, (android / "study.csv").read_text(encoding="utf-8")
+                )
                 self.assertEqual(stats, {"added": 5, "skipped": 9})
                 self.assertEqual(
                     domain.snapshot(db)["subjects"],

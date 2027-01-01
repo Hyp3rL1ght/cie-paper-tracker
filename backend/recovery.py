@@ -427,20 +427,22 @@ def _raise_walk_error(error):
 
 
 def write_file(path, data):
-    with tempfile.NamedTemporaryFile(
-        dir=path.parent, prefix=".staging-", delete=False
-    ) as stream:
-        tmp = Path(stream.name)
-        try:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
-            stream.close()
-            if tmp.read_bytes() != data:
-                raise OSError("Staging verification failed")
-            tmp.replace(path)
-            sync_dir(path.parent)
-        finally:
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, prefix=".staging-", delete=False
+        ) as staging:
+            tmp = Path(staging.name)
+            staging.write(data)
+            staging.flush()
+            os.fsync(staging.fileno())
+        if tmp.read_bytes() != data:
+            raise OSError("Staging verification failed")
+        tmp.replace(path)
+        sync_dir(path.parent)
+    finally:
+        # Windows cannot unlink this file while the staging handle is open.
+        if tmp is not None:
             tmp.unlink(missing_ok=True)
 
 

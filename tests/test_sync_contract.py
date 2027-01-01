@@ -9,7 +9,7 @@ class Contract(unittest.TestCase):
     def test_shared_vectors(self):
         fixtures = Path(__file__).parent / "fixtures/phase8-contract.json"
         seen = set()
-        for vector in json.loads(fixtures.read_text()):
+        for vector in json.loads(fixtures.read_text(encoding="utf-8")):
             obj = vector["input"]
             raw = sync.logical(obj["type"], obj["scope"], obj["source"], obj["payload"])
             self.assertEqual(raw, vector["bytes"].encode())

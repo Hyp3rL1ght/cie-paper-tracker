@@ -275,9 +275,8 @@ class WorkspaceTest(unittest.TestCase):
             self.assertEqual(transfer.backup(db), snapshot)
         self.assertEqual((store.ROOT / "attachments" / digest).read_bytes(), raw)
         previous = list((store.ROOT / "backups").glob("*.json"))
-        self.assertEqual(
-            len(json.loads(previous[0].read_text())["tables"]["attempts"]), 1
-        )
+        pre_restore = json.loads(previous[0].read_text(encoding="utf-8"))
+        self.assertEqual(len(pre_restore["tables"]["attempts"]), 1)
 
     def test_pdf_publish_retries_directory_flush_before_record_write(self):
         raw = b"%PDF-1.4\nflush test"

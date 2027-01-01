@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -105,6 +106,14 @@ class CambridgeTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("pdftotext"), "Poppler required for PDF fixtures")
     def test_reference_pdf_layouts(self):
+        for file_mode in {True} if cambridge.WINDOWS else (False, True):
+            with (
+                self.subTest(file_mode=file_mode),
+                patch.object(cambridge, "WINDOWS", file_mode),
+            ):
+                self.check_reference_pdf_layouts()
+
+    def check_reference_pdf_layouts(self):
         fixtures = Path(__file__).with_name("fixtures") / "cambridge"
         for name, original, year, session, code, expected in (
             (
@@ -204,6 +213,29 @@ class CambridgeTest(unittest.TestCase):
             ):
                 cambridge.parse_component(text, identity)
             self.assertEqual(error.exception.status, "review")
+
+    def test_file_extraction_cleans_up_after_converter_failure(self):
+        scratch = None
+
+        def fail(command, *, cwd, **_kwargs):
+            nonlocal scratch
+            scratch = cwd
+            self.assertEqual(command[-2:], ["input.pdf", "output.txt"])
+            self.assertEqual((cwd / "input.pdf").read_bytes(), b"%PDF-binary\r\n\xff")
+            (cwd / "output.txt").write_bytes(b"partial output")
+            raise subprocess.CalledProcessError(99, command, stderr=b"fixture error")
+
+        with (
+            patch.object(cambridge, "WINDOWS", True),
+            patch.object(cambridge.shutil, "which", return_value="pdftotext"),
+            patch.object(cambridge.subprocess, "run", side_effect=fail),
+            self.assertLogs(cambridge.LOGGER, level="WARNING") as logs,
+            self.assertRaises(subprocess.CalledProcessError),
+        ):
+            cambridge.extract_text(b"%PDF-binary\r\n\xff")
+        self.assertIsNotNone(scratch)
+        self.assertFalse(scratch.exists())
+        self.assertIn("fixture error", logs.output[0])
 
     def test_pdf_extraction_errors_preserve_official_review_link(self):
         with (

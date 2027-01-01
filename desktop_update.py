@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import desktop_background as background
+from desktop_console import report
 
 WINDOWS = sys.platform == "win32"
 
@@ -143,17 +144,18 @@ def read_state(path):
 
 
 def write_state(path, value):
-    with tempfile.NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, delete=False
-    ) as stream:
-        temporary = Path(stream.name)
-        try:
-            json.dump(value, stream, sort_keys=True)
-            stream.flush()
-            os.fsync(stream.fileno())
-            stream.close()
-            temporary.replace(path)
-        finally:
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False
+        ) as staging:
+            temporary = Path(staging.name)
+            json.dump(value, staging, sort_keys=True)
+            staging.flush()
+            os.fsync(staging.fileno())
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
             temporary.unlink(missing_ok=True)
 
 
@@ -243,7 +245,7 @@ class Preparation:
                 )
 
     def run(self, description, command):
-        print(f"{description}.", flush=True)
+        report(f"{description}.")
         try:
             subprocess.run(command, cwd=self.root, check=True)
         except subprocess.CalledProcessError as exc:

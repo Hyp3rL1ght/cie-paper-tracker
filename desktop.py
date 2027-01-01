@@ -13,6 +13,7 @@ from pathlib import Path
 
 import desktop_background
 import desktop_update
+from desktop_console import report
 
 ROOT = Path(__file__).resolve().parent
 VENV = ROOT / ".venv"
@@ -29,13 +30,13 @@ def setup():
         desktop_update.idle_ports()
         preparation = desktop_update.Preparation(ROOT)
         if not PYTHON.is_file():
-            print("Creating the project virtual environment.", flush=True)
+            report("Creating the project virtual environment.")
             venv.create(VENV, with_pip=True)
             preparation.python = True
         preparation.prepare(PYTHON)
         preparation.finish()
     launcher = r".\start.cmd" if WINDOWS else "./start.sh"
-    print(f"Setup complete. Run {launcher} to start the tracker.")
+    report(f"Setup complete. Run {launcher} to start the tracker.")
 
 
 def require_setup():
@@ -65,16 +66,15 @@ def migrate_copy(source, destination):
             f"Schema {version} cannot be migrated by this release (schema {target})."
         )
 
-    print(
+    report(
         f"Copying {source} to {destination} for migration from schema {version} to {target}.",
-        flush=True,
     )
     recovery.copy_offline_workspace(source, destination)
     store.initialize()
     (destination / recovery.COPY_MARKER).unlink()
     recovery.sync_dir(destination)
     launcher = r".\start.cmd" if WINDOWS else "./start.sh"
-    print(
+    report(
         f'Migration verified. Start the copy with {launcher} --data-dir "{destination}"'
     )
 
@@ -134,10 +134,9 @@ def migrate_workspace(workspace, explicit_workspace):
             raise RuntimeError("Use --migrate-copy for the protected /data workspace.")
         if not interrupted:
             recovery.write_file(marker, b"Desktop schema migration in progress\n")
-        print(
-            f"Verifying schema {version} → {target} in {workspace}. "
+        report(
+            f"Verifying schema {version} to {target} in {workspace}. "
             "An upgrade creates a verified recovery point.",
-            flush=True,
         )
         store.initialize(desktop_migration=True)
         marker.unlink()
@@ -174,7 +173,7 @@ def update(port, workspace, explicit_workspace):
             migrate_workspace(workspace, explicit_workspace)
 
         preparation.finish()
-        print("Desktop preparation is current.", flush=True)
+        report("Desktop preparation is current.")
         return instance
 
 
@@ -244,11 +243,10 @@ def run_server(listener, port, workspace, background):
     import uvicorn
 
     app = load_app()
-    print(
+    report(
         f"Tracker at http://{HOST}:{port} after startup. Press Ctrl+C to stop.",
-        flush=True,
     )
-    print(f"Workspace directory: {workspace}", flush=True)
+    report(f"Workspace directory: {workspace}")
     server = uvicorn.Server(uvicorn.Config(app, proxy_headers=False, lifespan="on"))
     app.state.desktop_instance = {
         "checkout": desktop_background.identifier(ROOT),
@@ -368,7 +366,7 @@ def main():
         sqlite3.Error,
         subprocess.SubprocessError,
     ) as exc:
-        print(f"Tracker: {exc}", file=sys.stderr)
+        report(f"Tracker: {exc}", error=True)
         return 1
     except KeyboardInterrupt:
         return (
