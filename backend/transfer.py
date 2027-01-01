@@ -183,6 +183,10 @@ def restore(db, payload, apply):
         if version >= 6:
             metadata = payload.get("onboarding", {"status": "existing", "subjects": []})
             onboarding.save(db, metadata["status"], metadata["subjects"])
+        if version >= 7:
+            syllabus.restore_disabled_practicals(
+                db, payload.get("disabledPracticals", [])
+            )
         if version >= 3:
             journal.revoke(db)
         db.execute("UPDATE sync_dataset SET epoch=?", (journal.uid(),))

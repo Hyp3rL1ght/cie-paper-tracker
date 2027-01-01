@@ -67,6 +67,7 @@ export type DB = {
   thresholds: Threshold[];
   attempts: Attempt[];
   attachments: Attachment[];
+  _practicalTracking?: Record<string, boolean>;
   _onboarding?: { status: "fresh" | "skipped" | "completed" | "existing"; epoch: string };
   _syllabusTopicViews?: Record<string, SyllabusTopicView[]>;
 };
@@ -81,7 +82,7 @@ type SyllabusTopicView = {
   order: number;
   years: number[];
 };
-export type Table = Exclude<keyof DB, "_syllabusTopicViews" | "_onboarding">;
+export type Table = Exclude<keyof DB, "_syllabusTopicViews" | "_onboarding" | "_practicalTracking">;
 export type Entity = DB[Table][number];
 export type Save = (
   table: Table,

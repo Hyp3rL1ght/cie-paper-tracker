@@ -67,8 +67,13 @@ class OnboardingTest(unittest.TestCase):
         self.assertEqual(
             data["9702"]["years"]["2028"]["sourceYears"], [2028, 2029, 2030]
         )
-        self.assertNotIn("2027", data["9701"]["years"])
-        years = {"9709": 2026, "9702": 2027, "9701": 2028, "9609": 2029, "9618": 2026}
+        self.assertEqual(
+            data["9701"]["years"]["2027"]["sourceYears"], [2025, 2026, 2027]
+        )
+        self.assertEqual(
+            data["9701"]["years"]["2028"]["sourceYears"], [2028, 2029, 2030]
+        )
+        years = {"9709": 2026, "9702": 2027, "9701": 2027, "9609": 2029, "9618": 2026}
         subjects = []
         for code, subject in data.items():
             year = years.get(code, 2028)
@@ -141,6 +146,139 @@ class OnboardingTest(unittest.TestCase):
         self.assertEqual(main.state(), state)
         self.assertEqual(self.post("finish", [self.biology()]).status_code, 409)
 
+    def set_practical(self, subject, enabled):
+        return self.request(
+            "PUT",
+            f"/api/subjects/{subject}/practical",
+            headers={"X-Tracker": "local"},
+            json={"enabled": enabled, "epoch": self.status()["epoch"]},
+        )
+
+    def test_optional_practicals_and_settings_preserve_history(self):
+        sciences = ["9700", "9701", "9702"]
+        subjects = [
+            {"code": code, "year": 2027, "stage": "A", "papers": [1, 2, 4, 5]}
+            for code in sciences
+        ]
+        self.assertEqual(self.post("finish", subjects).status_code, 200)
+        self.assertEqual(self.post("finish", subjects).status_code, 200)
+        state = main.state()
+        self.assertEqual(
+            {row["name"] for row in state["components"]}, {"1", "2", "4", "5"}
+        )
+        self.assertTrue(
+            all(
+                not value
+                for value in main.state_with_versions()["_practicalTracking"].values()
+            )
+        )
+        with store.database(write=False) as db:
+            metadata = syllabus.metadata(db)
+            self.assertTrue(
+                all(row["papers"] == [1, 2, 3, 4, 5] for row in metadata["selections"])
+            )
+            self.assertFalse(
+                any(row["node"].startswith("p3") for row in metadata["links"])
+            )
+            self.assertTrue(
+                any(row["node"].startswith("p5") for row in metadata["links"])
+            )
+        for subject in state["subjects"]:
+            uid = subject["id"]
+            self.assertEqual(self.set_practical(uid, True).status_code, 200)
+            variants = [
+                row
+                for row in main.state()["components"]
+                if row["subject"] == uid and row["name"] == "3"
+            ]
+            self.assertTrue(variants)
+            with store.database() as db:
+                paper = store.save(
+                    db,
+                    "papers",
+                    {
+                        "id": str(uuid4()),
+                        "component": variants[0]["id"],
+                        "year": 2025,
+                        "session": "Oct/Nov",
+                    },
+                )
+                store.save(
+                    db,
+                    "attempts",
+                    {
+                        "id": str(uuid4()),
+                        "paper": paper["id"],
+                        "day": "2026-01-01",
+                        "status": "Completed",
+                        "earned": 30,
+                        "maximum": 40,
+                    },
+                )
+                before = store.snapshot(db)
+                associations = syllabus.metadata(db)
+            self.assertEqual(self.set_practical(uid, False).status_code, 200)
+            self.assertFalse(main.state_with_versions()["_practicalTracking"][uid])
+            with store.database(write=False) as db:
+                self.assertEqual(store.snapshot(db), before)
+                self.assertEqual(syllabus.metadata(db), associations)
+                self.assertIn(uid, syllabus.disabled_practicals(db))
+        with store.database() as db:
+            payload = transfer.backup(db)
+            self.assertEqual(len(payload["disabledPracticals"]), 3)
+            transfer.restore(db, payload, True)
+            self.assertEqual(transfer.backup(db), payload)
+        store.initialize()
+        self.assertTrue(
+            all(
+                not value
+                for value in main.state_with_versions()["_practicalTracking"].values()
+            )
+        )
+
+    def test_v6_upgrade_preserves_exercise_and_setup_receipt(self):
+        with patch.object(store, "ROOT", self.root / "v6"):
+            with patch.object(store, "MIGRATIONS", store.MIGRATIONS[:6]):
+                store.initialize()
+                with store.database() as db:
+                    subject = store.save(
+                        db,
+                        "subjects",
+                        {"id": str(uuid4()), "code": "9701", "name": "Chemistry"},
+                    )
+                    component = store.save(
+                        db,
+                        "components",
+                        {
+                            "id": str(uuid4()),
+                            "name": "3",
+                            "variant": "3",
+                            "subject": subject["id"],
+                            "stage": "AS",
+                        },
+                    )
+                    store.save(
+                        db,
+                        "papers",
+                        {
+                            "id": str(uuid4()),
+                            "component": component["id"],
+                            "year": 2025,
+                            "session": "Oct/Nov",
+                        },
+                    )
+                    onboarding.save(
+                        db, "completed", [{**self.biology(), "series": None}]
+                    )
+                    backup = transfer.backup(db)
+            store.initialize()
+            with store.database(write=False) as db:
+                self.assertEqual(transfer.backup(db), backup)
+                self.assertEqual(syllabus.disabled_practicals(db), [])
+            self.assertTrue(
+                main.state_with_versions()["_practicalTracking"][subject["id"]]
+            )
+
     def test_invalid_choices_never_write(self):
         for changes in (
             {"code": "0000"},
@@ -167,7 +305,7 @@ class OnboardingTest(unittest.TestCase):
 
     def test_failure_rolls_back_and_retry_is_idempotent(self):
         request = [
-            self.biology(),
+            {**self.biology(), "papers": [1, 2]},
             {"code": "9990", "year": 2028, "stage": "AS", "papers": [1, 2]},
         ]
         original = main.apply_syllabus_plan
@@ -184,6 +322,7 @@ class OnboardingTest(unittest.TestCase):
             self.assertEqual(onboarding.status(db), "fresh")
             self.assertFalse(any(store.snapshot(db).values()))
             self.assertFalse(any(syllabus.metadata(db).values()))
+            self.assertFalse(syllabus.disabled_practicals(db))
             self.assertFalse(db.execute("SELECT 1 FROM sync_changes").fetchone())
         self.assertEqual(self.post("finish", request).status_code, 200)
         result = main.state()
@@ -269,7 +408,7 @@ class OnboardingTest(unittest.TestCase):
                 legacy = transfer.backup(db)
             store.initialize()
             with store.database(write=False) as db:
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (6,))
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (7,))
                 self.assertEqual(onboarding.status(db), "existing")
                 self.assertEqual(transfer.backup(db), legacy)
         with store.database() as db:

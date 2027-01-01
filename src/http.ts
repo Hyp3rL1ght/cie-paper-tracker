@@ -75,6 +75,13 @@ export function createHttpServices(): Services {
         publish();
         return stats;
       },
+      async setPractical(subject, epoch, enabled) {
+        await api(`subjects/${subject}/practical`, {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ epoch, enabled }),
+        });
+        publish();
+      },
       forPaper: paper => api(`syllabus/papers/${paper}`),
     },
     pairing: typeof location !== "undefined" && location.hostname === "127.0.0.1" && location.search === "?pairing"

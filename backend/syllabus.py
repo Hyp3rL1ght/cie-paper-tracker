@@ -10,6 +10,7 @@ CATALOGUE = json.loads(
     Path(__file__).with_name("syllabus_catalogue.json").read_text(encoding="utf-8")
 )
 ASSESSMENTS = CATALOGUE["assessments"]
+OPTIONAL_PRACTICAL = {"9700", "9701", "9702"}
 REFERENCE_COMPONENTS = CATALOGUE["referenceComponents"]
 PAPER_TITLES = {
     "9709": {
@@ -67,6 +68,40 @@ def schema(db):
         PRIMARY KEY(subject,edition,node), UNIQUE(subject,edition,topic),
         FOREIGN KEY(topic,subject) REFERENCES topics(id,parent) ON DELETE CASCADE
     ) WITHOUT ROWID""")
+
+
+def practical_schema(db):
+    db.execute("""CREATE TABLE disabled_practicals(
+        subject TEXT PRIMARY KEY REFERENCES subjects(id) ON DELETE CASCADE
+    ) WITHOUT ROWID""")
+
+
+def disabled_practicals(db):
+    return [
+        subject
+        for (subject,) in db.execute(
+            "SELECT subject FROM disabled_practicals ORDER BY subject"
+        )
+    ]
+
+
+def set_practical(db, subject, enabled):
+    if enabled:
+        db.execute("DELETE FROM disabled_practicals WHERE subject=?", (subject,))
+    else:
+        db.execute("INSERT OR IGNORE INTO disabled_practicals VALUES (?)", (subject,))
+
+
+def restore_disabled_practicals(db, subjects):
+    if (
+        not isinstance(subjects, list)
+        or not all(isinstance(subject, str) for subject in subjects)
+        or len(subjects) != len(set(subjects))
+    ):
+        raise ValueError("Invalid practical-paper preferences.")
+    for subject in subjects:
+        subject_code(db, subject)
+        set_practical(db, subject, False)
 
 
 def find_edition(code, year):
@@ -276,10 +311,20 @@ def save_selection(db, subject, year, stage, edition, papers):
     )
 
 
-def preview(db, subject, year, stage, papers):
+def preview(db, subject, year, stage, papers, *, only=None):
     code = subject_code(db, subject)
     entry = edition_for(code, year)
     check_route(entry, stage, papers)
+    tracked = set(papers)
+    if only is not None:
+        tracked.intersection_update(only)
+    if (
+        code in OPTIONAL_PRACTICAL
+        and db.execute(
+            "SELECT 1 FROM disabled_practicals WHERE subject=?", (subject,)
+        ).fetchone()
+    ):
+        tracked.discard(3)
     edition = entry["edition"]
     links = dict(
         db.execute(
@@ -294,7 +339,7 @@ def preview(db, subject, year, stage, papers):
         )
     ]
     occupied = set(links.values())
-    if code in ASSESSMENTS:
+    if code in ASSESSMENTS or len(CATALOGUE["subjects"][code]) > 1:
         # Keep separately sourced editions selectable without relabelling older tags.
         linked_topics = {
             topic
@@ -314,7 +359,7 @@ def preview(db, subject, year, stage, papers):
         years.update(f"{first}{separator}{last}" for separator in ("-", "–"))
     rows = []
     for node in nodes:
-        if not set(papers).intersection(node["papers"]):
+        if not tracked.intersection(node["papers"]):
             continue
         name = record_name(node)
         title = normalized(node["title"])
@@ -351,6 +396,7 @@ def preview(db, subject, year, stage, papers):
         "year": year,
         "stage": stage,
         "papers": papers,
+        "trackedPapers": sorted(tracked),
         "edition": edition,
         "rows": rows,
     }

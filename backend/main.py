@@ -126,10 +126,21 @@ def state_with_versions():
                 (dataset, epoch),
             )
         }
+        snapshot = store.snapshot(db)
+        disabled = set(syllabus.disabled_practicals(db))
+        practical_subjects = {
+            row["subject"] for row in snapshot["components"] if row["name"] == "3"
+        }
         return dict(
-            store.snapshot(db),
+            snapshot,
             _deleteVersions=versions,
             _syllabusTopicViews=syllabus.topic_views(db),
+            _practicalTracking={
+                subject["id"]: subject["id"] in practical_subjects
+                and subject["id"] not in disabled
+                for subject in snapshot["subjects"]
+                if subject["code"] in syllabus.OPTIONAL_PRACTICAL
+            },
             _onboarding={"status": onboarding.status(db), "epoch": epoch},
         )
 
@@ -235,7 +246,12 @@ def apply_syllabus_plan(db, plan, choices, add_components):
         code = syllabus.EDITIONS[edition][0]
         components = list(
             syllabus.missing_components(
-                db, uid, code, plan["papers"], year=plan["year"], stage=plan["stage"]
+                db,
+                uid,
+                code,
+                plan["trackedPapers"],
+                year=plan["year"],
+                stage=plan["stage"],
             )
         )
         for component in components:
@@ -287,12 +303,65 @@ def finish_onboarding(request: onboarding.SetupRequest):
                 "subjects",
                 {"id": uid, "code": code, "name": syllabus.CATALOGUE["names"][code]},
             )
-            plan = syllabus.preview(
-                db, uid, selection["year"], selection["stage"], selection["papers"]
-            )
+            papers = selection["papers"]
+            year, stage = selection["year"], selection["stage"]
+            entry = syllabus.edition_for(code, year)
+            if code in syllabus.OPTIONAL_PRACTICAL:
+                syllabus.set_practical(db, uid, 3 in papers)
+            route = onboarding.official_papers(entry, code, stage, papers)
+            plan = syllabus.preview(db, uid, year, stage, route)
             apply_syllabus_plan(db, plan, {}, True)
         onboarding.save(db, "completed", subjects)
     return {"status": "completed"}
+
+
+class PracticalPreference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    epoch: UUID
+    enabled: bool = Field(strict=True)
+
+
+@app.put("/api/subjects/{subject}/practical")
+def change_practical(subject: UUID, request: PracticalPreference):
+    uid = str(subject)
+    with store.database() as db:
+        if str(request.epoch) != journal.scope(db)[1]:
+            raise HTTPException(
+                409, "The workspace changed. Reload Settings and try again."
+            )
+        code = syllabus.subject_code(db, uid)
+        if code not in syllabus.OPTIONAL_PRACTICAL:
+            raise ValueError(
+                "Paper 3 tracking is only configurable for Biology, Chemistry and Physics."
+            )
+        syllabus.set_practical(db, uid, request.enabled)
+        if request.enabled:
+            selections = [
+                (year, stage, json.loads(papers))
+                for year, stage, papers in db.execute(
+                    "SELECT year,stage,papers FROM syllabus_selections WHERE subject=? ORDER BY year,stage",
+                    (uid,),
+                )
+            ]
+            applicable = [
+                (year, stage, papers)
+                for year, stage, papers in selections
+                if 3 in papers
+            ]
+            for year, stage, papers in applicable:
+                plan = syllabus.preview(db, uid, year, stage, papers, only={3})
+                apply_syllabus_plan(db, plan, {}, True)
+            if not applicable:
+                year = max(
+                    year
+                    for entry in syllabus.CATALOGUE["subjects"][code]
+                    for year in entry["years"]
+                )
+                for component in syllabus.missing_components(
+                    db, uid, code, [3], year=year, stage="AS"
+                ):
+                    store.save(db, "components", {"id": str(uuid4()), **component})
+    return {"enabled": request.enabled}
 
 
 @app.get("/api/syllabus/papers/{paper}")

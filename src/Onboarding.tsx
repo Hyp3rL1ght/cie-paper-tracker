@@ -5,7 +5,7 @@ import {
   Pi, Sprout,
 } from "lucide-react";
 import type { OnboardingService, SetupCatalogue, SetupStage } from "./repository";
-import { carryForwardPapers, papersFor, setupSelection, stageLabels, type SubjectDraft } from "./onboardingChoices";
+import { carryForwardPapers, eligibleYears, papersFor, setupSelection, stageLabels, type SubjectDraft } from "./onboardingChoices";
 import "./onboarding.css";
 
 const subjectIcons = new Map<string, typeof Pi>([
@@ -28,23 +28,27 @@ function SubjectIcon({ code }: { code: string }) {
   return <span className="setupSubjectIcon"><Icon size={19} aria-hidden="true" /></span>;
 }
 
-function ConfigureSubject({ subject, draft, update, busy }: {
+function ConfigureSubject({ subject, draft, update, busy, minimumYear }: {
   subject: SetupCatalogue[string];
   draft: SubjectDraft;
   update: (draft: SubjectDraft) => void;
   busy: boolean;
+  minimumYear: number;
 }) {
-  const edition = subject.years[draft.year ?? 0];
-  const papers = papersFor(subject, draft);
+  const years = eligibleYears(subject, minimumYear);
+  const year = years.find(value => value === draft.year);
+  const edition = subject.years[year ?? 0];
+  const activeDraft = { ...draft, year };
+  const papers = papersFor(subject, activeDraft);
   const routes = edition?.routes[draft.stage] ?? [];
-  const carried = carryForwardPapers(subject, draft);
+  const carried = carryForwardPapers(subject, activeDraft);
   return <fieldset className="setupFields" disabled={busy}>
     <legend className="sr-only">Exam details</legend>
     <div className="setupFieldPair">
       <label>Examination year
-        <select value={draft.year ?? ""} onChange={e => update({ ...draft, year: Number(e.target.value) || undefined })}>
+        <select disabled={!years.length} value={year ?? ""} onChange={e => update({ ...draft, year: Number(e.target.value) || undefined })}>
           <option value="">Choose year</option>
-          {Object.keys(subject.years).sort().map(year => <option key={year}>{year}</option>)}
+          {years.map(year => <option key={year}>{year}</option>)}
         </select>
       </label>
       <label>Qualification or pathway
@@ -62,10 +66,20 @@ function ConfigureSubject({ subject, draft, update, busy }: {
           {routes.map(route => <option key={route.join(",")} value={route.join(",")}>{paperLabel(route)}</option>)}
         </select>
       </label> : <b>Paper combination</b>}
-      {!edition && <p>Choose an examination year to see the papers for that syllabus.</p>}
+      {!edition && <p>{years.length ? "Choose an examination year to see the papers for that syllabus." :
+        `No bundled syllabus is available for ${minimumYear} or later. Go back to change your subjects.`}</p>}
       {papers && <ul className="setupPaperList">
-        {papers.map(paper => <li key={paper}><Check size={14} aria-hidden="true" /> Paper {paper} · {subject.paperTitles[paper]}</li>)}
+        {papers.map(paper => <li key={paper}>
+          {paper === 3 && subject.optionalPractical ? <label className="setupPractical">
+            <input type="checkbox" checked={!!draft.includePractical}
+              onChange={e => update({ ...draft, includePractical: e.target.checked })} />
+            Paper 3 · {subject.paperTitles[paper]} <span className="setupOptional">(optional)</span>
+          </label> : <><Check size={14} aria-hidden="true" /> Paper {paper} · {subject.paperTitles[paper]}</>}
+        </li>)}
       </ul>}
+      {subject.optionalPractical && papers?.includes(3) && <p>
+        Paper 3 is optional for practice tracking. You can enable it later in Settings.
+      </p>}
       {carried && <p>For this staged route, carry forward the AS result from {paperLabel(carried)}. Check Cambridge’s carry-forward rules with your exam centre.</p>}
       {draft.stage === "AS" && papers?.includes(2) && subject.paperTitles[2] === "Pure Mathematics 2" &&
         <p>This pure mathematics route is available for AS Level only.</p>}
@@ -91,6 +105,7 @@ export function Onboarding({ service, epoch, close }: {
   const [selected, setSelected] = useState<string[]>([]);
   const [drafts, setDrafts] = useState<Record<string, SubjectDraft>>({});
   const [phase, setPhase] = useState(0);
+  const [minimumYear, setMinimumYear] = useState(() => new Date().getFullYear());
   const [active, setActive] = useState("");
   const [busy, setBusy] = useState<"finish" | "skip">();
   const submitting = useRef(false);
@@ -108,6 +123,15 @@ export function Onboarding({ service, epoch, close }: {
     scroll.current?.scrollTo(0, 0);
   }, [phase, active]);
   useEffect(() => {
+    const refresh = () => setMinimumYear(new Date().getFullYear());
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  useEffect(() => {
     let current = true;
     service.options().then(({ subjects }) => {
       if (current) setCatalogue(subjects);
@@ -123,7 +147,7 @@ export function Onboarding({ service, epoch, close }: {
   );
   const chosen = codes.filter(code => selected.includes(code));
   const configured = chosen.flatMap(code => {
-    const selection = setupSelection(code, catalogue![code], drafts[code]);
+    const selection = setupSelection(code, catalogue![code], minimumYear, drafts[code]);
     return selection ? [selection] : [];
   });
   const current = catalogue?.[active];
@@ -152,6 +176,11 @@ export function Onboarding({ service, epoch, close }: {
 
   async function submit(action: "finish" | "skip") {
     if (submitting.current || (action === "finish" && configured.length !== chosen.length)) return;
+    if (action === "finish" && new Date().getFullYear() !== minimumYear) {
+      setMinimumYear(new Date().getFullYear());
+      setError("The calendar year changed. Review your examination years before finishing.");
+      return;
+    }
     submitting.current = true;
     setBusy(action);
     setError("");
@@ -192,22 +221,26 @@ export function Onboarding({ service, epoch, close }: {
             {catalogue && <div className="setupGrid">
               {codes.map(code => {
                 const checked = selected.includes(code);
+                const unavailable = !eligibleYears(catalogue[code], minimumYear).length;
                 return <button className="setupCard" key={code} type="button" aria-pressed={checked}
-                  disabled={!!busy} onClick={() => setSelected(previous => checked
+                  disabled={!!busy || (unavailable && !checked)} onClick={() => setSelected(previous => checked
                     ? previous.filter(value => value !== code) : [...previous, code])}>
                   <SubjectIcon code={code} />
-                  <span><b>{catalogue[code].name}</b><small>{code}</small></span>
+                  <span><b>{catalogue[code].name}</b><small>{code}{unavailable && ` · No bundled years from ${minimumYear}`}</small></span>
                   <span className="setupTick">{checked ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}</span>
                 </button>;
               })}
             </div>}
           </>}
           {phase === 1 && current && <ConfigureSubject subject={current} draft={drafts[active] ?? initialDraft}
-            busy={!!busy} update={draft => {
+            busy={!!busy} minimumYear={minimumYear} update={draft => {
               setError("");
               setDrafts(previous => ({ ...previous, [active]: draft }));
             }} />}
           {phase === 2 && <div className="setupReview">
+            {configured.length !== chosen.length && <p role="alert">
+              Some examination years are no longer available. Go back and update your choices.
+            </p>}
             <ul className="setupReviewList">
               {configured.map(selection => {
                 const subject = catalogue![selection.code];
@@ -217,7 +250,7 @@ export function Onboarding({ service, epoch, close }: {
                     <SubjectIcon code={selection.code} />
                     <div><b>{subject.name}</b><small>{selection.code} · {selection.year}</small></div>
                   </div>
-                  <div>{stageLabels[selection.stage]}<small>{paperLabel(selection.papers)}</small></div>
+                  <div>{stageLabels[selection.stage]}<small>Tracking {paperLabel(selection.papers)}</small></div>
                   <div>Syllabus {edition.sourceYears.length > 1
                     ? `${edition.sourceYears.at(0)}–${edition.sourceYears.at(-1)}` : edition.sourceYears[0]}
                     <small>Version {edition.revision}{selection.series && ` · ${seriesLabel(selection.series)}`}</small>
@@ -255,7 +288,7 @@ export function Onboarding({ service, epoch, close }: {
                 <button className="primary" disabled={!ready} onClick={() => nextSubject ? visit(1, nextSubject) : review()}>
                   {nextSubject ? "Next subject" : "Review setup"} <ArrowRight />
                 </button> :
-                <button className="primary" disabled={!!busy} onClick={() => void submit("finish")}>
+                <button className="primary" disabled={!!busy || configured.length !== chosen.length} onClick={() => void submit("finish")}>
                   {busy === "finish" ? "Finishing…" : "Finish setup"} <Check />
                 </button>}
             </>}

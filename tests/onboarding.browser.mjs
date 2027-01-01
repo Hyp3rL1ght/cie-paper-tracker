@@ -69,6 +69,7 @@ try {
   ]) {
     const page = await browser.newPage({ viewport, colorScheme: name === "laptop" ? "light" : "dark" });
     page.setDefaultTimeout(5000);
+    await page.clock.setFixedTime(new Date(2027, 5, 1));
     await page.goto(url);
     const dialog = page.getByRole("dialog");
     const subjects = dialog.locator("button[aria-pressed]");
@@ -95,7 +96,7 @@ try {
     const year = dialog.getByLabel("Examination year");
     const stage = dialog.getByLabel("Qualification or pathway");
     const combination = dialog.getByLabel("Paper combination");
-    await year.selectOption("2026");
+    await year.selectOption("2027");
     await stage.selectOption("A");
     await combination.selectOption("1,3,5,6");
     await dialog.getByLabel("Examination series").selectOption("Feb/Mar");
@@ -108,7 +109,7 @@ try {
     await screenshot(page, `${name}-2-configure`);
     await dialog.getByRole("button", { name: "Next subject" }).click();
     await year.selectOption("2027");
-    assert.equal(await dialog.getByText("Paper 3 · Advanced Practical Skills").count(), 1);
+    assert.equal(await dialog.getByRole("checkbox", { name: /Paper 3 · Advanced Practical Skills/ }).isChecked(), false);
     await dialog.getByRole("button", { name: "Back", exact: true }).click();
     assert.equal(await year.inputValue(), "2028");
     assert.equal(await stage.inputValue(), "A2");
@@ -116,11 +117,11 @@ try {
     await dialog.getByRole("button", { name: "Mathematics · Completed", exact: true }).click();
     await year.selectOption("2028");
     assert.equal(await combination.inputValue(), "1,3,5,6");
-    await year.selectOption("2026");
+    await year.selectOption("2027");
     await dialog.getByRole("button", { name: "Back", exact: true }).click();
     assert.equal(await math.getAttribute("aria-pressed"), "true");
     await next.click();
-    assert.equal(await year.inputValue(), "2026");
+    assert.equal(await year.inputValue(), "2027");
     await dialog.getByRole("button", { name: "Physics · Completed", exact: true }).click();
     await dialog.getByRole("button", { name: "Review setup" }).click();
     assert.deepEqual(await phaseBounds(page), layout);
@@ -132,8 +133,68 @@ try {
     await page.close();
   }
 
+  const science = await browser.newPage({ viewport: { width: 1440, height: 900 }, timezoneId: "Asia/Kolkata" });
+  science.setDefaultTimeout(5000);
+  await science.clock.install({ time: new Date("2027-12-31T23:58:00+05:30") });
+  await science.goto(url);
+  const wizard = science.getByRole("dialog");
+  for (const subject of ["Physics 9702", "Chemistry 9701", "Biology 9700"]) {
+    await wizard.getByRole("button", { name: subject, exact: true }).click();
+  }
+  await wizard.getByRole("button", { name: "Continue" }).click();
+  const practical = wizard.getByRole("checkbox", { name: /Paper 3/ });
+  const scienceYear = wizard.getByLabel("Examination year");
+  const scienceStage = wizard.getByLabel("Qualification or pathway");
+  const nextScience = wizard.getByRole("button", { name: "Next subject" });
+  await scienceYear.selectOption("2027");
+  assert.equal(await practical.isChecked(), false);
+  await practical.check();
+  await nextScience.click();
+  assert.deepEqual(await scienceYear.locator("option").allTextContents(),
+    ["Choose year", "2027", "2028", "2029", "2030"]);
+  await scienceYear.selectOption("2027");
+  await scienceStage.selectOption("A");
+  assert.equal(await practical.isChecked(), false);
+  assert.equal(await wizard.getByText(/Paper 5 · Planning/).count(), 1);
+  await screenshot(science, "science-2-configure");
+  await nextScience.click();
+  await scienceYear.selectOption("2028");
+  assert.equal(await practical.isChecked(), false);
+  await practical.check();
+  await wizard.getByRole("button", { name: "Back", exact: true }).click();
+  assert.equal(await scienceYear.inputValue(), "2027");
+  assert.equal(await practical.isChecked(), false);
+  await wizard.getByRole("button", { name: "Physics · Completed" }).click();
+  assert.equal(await practical.isChecked(), true);
+  await wizard.getByRole("button", { name: "Biology · Completed" }).click();
+  assert.equal(await practical.isChecked(), true);
+  await wizard.getByRole("button", { name: "Review setup" }).click();
+  const review = name => wizard.locator(".setupReviewList > li").filter({ hasText: name });
+  assert.match(await review("Physics").textContent(), /Paper 1 \+ Paper 2 \+ Paper 3/);
+  assert.match(await review("Chemistry").textContent(), /Paper 1 \+ Paper 2 \+ Paper 4 \+ Paper 5/);
+  assert.match(await review("Chemistry").textContent(), /Syllabus 2025–2027/);
+  assert.match(await review("Biology").textContent(), /Paper 1 \+ Paper 2 \+ Paper 3/);
+  await screenshot(science, "science-3-review");
+
+  await science.clock.fastForward(3 * 60_000);
+  await wizard.getByRole("alert").getByText(/examination years are no longer available/).waitFor();
+  assert(await wizard.getByRole("button", { name: "Finish setup" }).isDisabled());
+  await wizard.getByRole("button", { name: "Back", exact: true }).click();
+  await wizard.getByRole("button", { name: "Chemistry · Pending" }).click();
+  assert.deepEqual(await scienceYear.locator("option").allTextContents(),
+    ["Choose year", "2028", "2029", "2030"]);
+  assert.equal(await scienceYear.inputValue(), "");
+  await science.clock.setFixedTime(new Date("2031-01-01T00:30:00+05:30"));
+  await science.reload();
+  const exhausted = wizard.getByRole("button", { name: /Chemistry.*No bundled years from 2031/ });
+  await exhausted.waitFor();
+  assert(await exhausted.isDisabled());
+  assert(await wizard.getByRole("button", { name: "Continue" }).isDisabled());
+  await science.close();
+
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.setDefaultTimeout(5000);
+  await page.clock.setFixedTime(new Date(2027, 5, 1));
   await page.route("**/api/onboarding", route => route.fulfill({ status: 503, json: { detail: "Test catalogue unavailable" } }));
   await page.goto(url);
   const dialog = page.getByRole("dialog");
@@ -155,7 +216,10 @@ try {
   assert(await reopen.evaluate(el => el === document.activeElement));
   await reopen.click();
   await dialog.getByRole("button", { name: "Biology 9700" }).click();
+  await dialog.getByRole("button", { name: "Chemistry 9701" }).click();
   await dialog.getByRole("button", { name: "Continue" }).click();
+  await dialog.getByLabel("Examination year").selectOption("2027");
+  await dialog.getByRole("button", { name: "Next subject" }).click();
   await dialog.getByLabel("Examination year").selectOption("2028");
   await dialog.getByRole("button", { name: "Review setup" }).click();
 
@@ -180,14 +244,35 @@ try {
   const state = async () => (await page.request.get(url + "/api/state")).json();
   const setup = await state();
   assert.equal(setup._onboarding.status, "completed");
-  assert.equal(setup.subjects[0].code, "9700");
+  assert.deepEqual(new Set(setup.subjects.map(subject => subject.code)), new Set(["9700", "9701"]));
+  assert.equal(setup.components.some(component => component.name === "3"), false);
   assert(setup.topics.length && setup.components.length);
   assert.deepEqual(setup.papers, []);
   assert.deepEqual(setup.attempts, []);
 
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: /^Subjects/ }).click();
+  await page.locator(".listRow").filter({ hasText: "9701 · Chemistry" })
+    .getByRole("button", { name: "Set up syllabus" }).click();
+  await page.getByLabel("Examination year").selectOption("2027");
+  await page.getByRole("link", { name: "Cambridge syllabus, version 2" }).waitFor();
+  assert.match(await page.getByRole("link", { name: "Cambridge syllabus, version 2" }).getAttribute("href"), /664563-2025-2027/);
+
+  await page.getByRole("button", { name: /^Components & variants/ }).click();
+  const enable = page.getByRole("button", { name: "Enable Biology Paper 3" });
+  const disable = page.getByRole("button", { name: "Disable Biology Paper 3" });
+  await enable.click();
+  await disable.waitFor();
+  assert((await state()).components.some(component => component.name === "3" && component.variant === "3"));
+  await disable.click();
+  await enable.waitFor();
+  assert((await state()).components.some(component => component.name === "3" && component.variant === "3"));
+
   await page.getByRole("button", { name: "Papers", exact: true }).click();
   await page.getByRole("button", { name: "Add paper", exact: true }).click();
-  await dialog.getByLabel("Subject and component").selectOption({ label: "Biology · 12 · AS" });
+  const component = dialog.getByLabel("Subject and component");
+  assert.equal((await component.locator("option").allTextContents()).some(label => /Biology · 3[1-8]/.test(label)), false);
+  await component.selectOption({ label: "Biology · 12 · AS" });
   await dialog.getByLabel("Exam year").fill("2025");
   await dialog.getByLabel("Session").selectOption("Oct/Nov");
   await dialog.getByRole("button", { name: "Save paper", exact: true }).click();
@@ -205,7 +290,7 @@ try {
   assert.deepEqual(await state(), before);
   assert.equal(await dialog.count(), 0);
   await page.getByRole("cell", { name: "70% · N/A" }).waitFor();
-  console.log("Desktop, laptop and narrow layouts, keyboard, failure/retry, skip, marking and restart persistence passed.");
+  console.log("Onboarding layouts, calendar rollover, science setup, Settings, failure/retry, skip, marking and restart persistence passed.");
 } finally {
   await browser?.close();
   await stopServer();

@@ -105,13 +105,13 @@ A ZIP folder cannot use `git pull`. To move to a new release, download and extra
 
 Use **Skip setup** to start with an empty workspace. Reopen the wizard from **Settings → Start subject setup** while the workspace is unused. Use **Settings → Subjects** to manage subjects in a workspace you already use. Updates keep your existing records and syllabus selections.
 
-The wizard lists only years covered by the bundled editions. It saves series as part of your setup choices. Variant presets come from historical Cambridge component tables, including the [November 2025 tables](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-advanced/cambridge-international-as-and-a-levels/grade-threshold-tables/november-2025/). Confirm the exact code on each past paper and add it when needed.
+The wizard lists bundled examination years from the current local calendar year onward. Settings retains historical editions. For Biology, Chemistry and Physics, practical Paper 3 starts unchecked. Enable or disable it later in **Settings → Components & variants**. Disabling hides its presets when adding a paper and keeps recorded papers and attempts. It saves series as part of your setup choices. Variant presets come from historical Cambridge component tables, including the [November 2025 tables](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-advanced/cambridge-international-as-and-a-levels/grade-threshold-tables/november-2025/). Confirm the exact code on each past paper and add it when needed.
 
 | Subject | Bundled syllabus editions |
 | --- | --- |
 | Mathematics (9709) | 2026–2027, 2028–2030 |
 | Physics (9702) | 2025–2027, 2028–2030 |
-| Chemistry (9701) | 2028–2030 |
+| Chemistry (9701) | 2025–2027, 2028–2030 |
 | Further Mathematics (9231) | 2026–2027, 2028–2030 |
 | Computer Science (9618) | 2026, 2027–2029 |
 | Biology (9700) | 2025–2027, 2028–2030 |

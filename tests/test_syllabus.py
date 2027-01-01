@@ -104,10 +104,65 @@ class SyllabusTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No verified syllabus"):
             main.preview_syllabus(
                 UUID(self.subjects["9701"]),
-                main.SyllabusSelection(year=2027, stage="AS", papers=[1, 2, 3]),
+                main.SyllabusSelection(year=2024, stage="AS", papers=[1, 2, 3]),
             )
         with self.assertRaisesRegex(ValueError, "official paper combination"):
             self.apply("9709", self.selection("9709", papers=[1, 6]))
+
+    def test_chemistry_editions_preserve_separate_topics_and_links(self):
+        code = "9701"
+        database_id = self.subjects[code]
+        for years, edition in [
+            ([2025, 2026, 2027], "9701-2025-2027"),
+            ([2028, 2029, 2030], "9701-2028-2030"),
+        ]:
+            for year in years:
+                self.assertEqual(syllabus.edition_for(code, year)["edition"], edition)
+            options = main.syllabus_options()["subjects"][code]
+            self.assertEqual(
+                next(row for row in options if row["edition"] == edition)["years"],
+                years,
+            )
+        older, newer = (
+            {node["key"]: node for node in syllabus.edition_for(code, year)["topics"]}
+            for year in (2027, 2028)
+        )
+        self.assertIn("first set", older["28.2"]["title"])
+        self.assertIn("first row", newer["28.2"]["title"])
+        self.assertEqual(older["29.4"]["title"], "Isomerism: optical")
+        self.assertEqual(newer["29.4"]["title"], "Optical isomerism")
+        self.apply(code, self.selection(code, 2028, "A"))
+        with store.database(write=False) as db:
+            before = syllabus.metadata(db)
+            topics = {row["id"]: row for row in store.snapshot(db)["topics"]}
+        result = self.apply(code, self.selection(code, 2027, "A"))
+        self.assertEqual(result["added"], len(before["links"]))
+        self.assertEqual(result["unresolved"], 0)
+        with store.database(write=False) as db:
+            after = syllabus.metadata(db)
+            self.assertIn(
+                {
+                    "subject": database_id,
+                    "year": 2027,
+                    "stage": "A",
+                    "edition": "9701-2025-2027",
+                    "papers": [1, 2, 3, 4, 5],
+                },
+                after["selections"],
+            )
+            self.assertTrue(all(row in after["links"] for row in before["links"]))
+            self.assertEqual(
+                {
+                    row["id"]: row
+                    for row in store.snapshot(db)["topics"]
+                    if row["id"] in topics
+                },
+                topics,
+            )
+            payload = transfer.backup(db)
+        with store.database() as db:
+            transfer.restore(db, payload, True)
+            self.assertEqual(syllabus.metadata(db), after)
 
     def test_mathematics_all_component_combinations(self):
         configurations = {

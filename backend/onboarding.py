@@ -70,6 +70,15 @@ def metadata(db):
     )
 
 
+def official_papers(entry, code, stage, papers):
+    if code in syllabus.OPTIONAL_PRACTICAL and 3 not in papers:
+        for route in entry["routes"].get(stage, []):
+            if [paper for paper in route if paper != 3] == papers:
+                return route
+    syllabus.check_route(entry, stage, papers)
+    return papers
+
+
 def validate_subjects(subjects):
     codes = [selection.code for selection in subjects]
     if len(codes) != len(set(codes)):
@@ -78,7 +87,7 @@ def validate_subjects(subjects):
         name = syllabus.CATALOGUE["names"].get(selection.code, selection.code)
         try:
             entry = syllabus.edition_for(selection.code, selection.year)
-            syllabus.check_route(entry, selection.stage, selection.papers)
+            official_papers(entry, selection.code, selection.stage, selection.papers)
             if selection.series and selection.series not in series_for(selection.code):
                 raise ValueError("Choose a series offered by this syllabus.")
         except ValueError as error:
@@ -138,6 +147,7 @@ def options():
                     for year in source["years"]
                 },
                 "series": series_for(code),
+                "optionalPractical": code in syllabus.OPTIONAL_PRACTICAL,
                 "paperTitles": {
                     int(paper): data["title"]
                     for paper, data in syllabus.ASSESSMENTS.get(code, {})

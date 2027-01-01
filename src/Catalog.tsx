@@ -1,7 +1,7 @@
 import { Pairing } from "./Pairing";
 import { LocalTransfer } from "./LocalTransfer";
 import { useServices } from "./Services";
-import type { ImportFormat } from "./repository";
+import type { ImportFormat, SyllabusService } from "./repository";
 import { AutomaticThresholdSetting } from "./ThresholdLookup";
 import { SyllabusSetup } from "./SyllabusSetup";
 import { useEffect, useState, type FormEvent } from "react";
@@ -114,11 +114,14 @@ export function Editor({
     .filter(([code]) => !d.subjects.some(subject => subject.code === code))
     .sort(([, a], [, b]) => a.localeCompare(b));
   const stale = local && item && local.changed(item,d[k].find(x=>x.id===item.id));
+  const paperComponents = item ? d.components : d.components.filter(component =>
+    component.name !== "3" || d._practicalTracking?.[component.subject] !== false
+  );
   const prev: Record<string, unknown> = Object.fromEntries(
       Object.entries(item || defaults || {}),
     ),
     [sub, S] = useState(String(prev.subject || d.subjects[0]?.id || "")),
-    [newComp, N] = useState(!d.components.length),
+    [newComp, N] = useState(!paperComponents.length),
     [err, E] = useState(""),
     [busy, B] = useState(false);
   function input(label: string, name: string, def = "", type = "text") {
@@ -307,7 +310,7 @@ export function Editor({
         )}
         {k === "papers" && (
           <>
-            {d.components.length > 0 && (
+            {paperComponents.length > 0 && (
               <label>
                 <input
                   type="checkbox"
@@ -322,7 +325,7 @@ export function Editor({
               : select(
                   "Subject and component",
                   "component",
-                  d.components.map((c) => [c.id, describe(d, "components", c)]),
+                  paperComponents.map((c) => [c.id, describe(d, "components", c)]),
                 )}
             <div className="two">
               {input(
@@ -519,6 +522,39 @@ function BrowserTransfer() {
     </div>
   );
 }
+function PracticalTracking({ subject, enabled, epoch, service }: {
+  subject: DB["subjects"][number];
+  enabled: boolean;
+  epoch: string;
+  service: SyllabusService;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function change() {
+    setBusy(true);
+    setError("");
+    try {
+      await service.setPractical(subject.id, epoch, !enabled);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div>
+    <div className="listRow">
+      <span>{subject.name} · Paper 3 practical tracking</span>
+      <button disabled={busy} onClick={() => void change()}
+        aria-label={`${enabled ? "Disable" : "Enable"} ${subject.name} Paper 3`}>
+        {busy ? "Saving…" : enabled ? "Disable Paper 3" : "Enable Paper 3"}
+      </button>
+    </div>
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
+}
+
 export function Settings({
   d,
   save,
@@ -535,6 +571,7 @@ export function Settings({
     [setupSubject, setSetupSubject] = useState<string>();
   const {pairing, syllabus} = useServices();
   const subject = d.subjects.find(row => row.id === setupSubject);
+  const practicalSubjects = d.subjects.filter(row => d._practicalTracking?.[row.id] !== undefined);
   const orderedTopics = [...d.topics].sort((a, b) => compareTopics(d, a, b));
   const currentTopics = orderedTopics.filter(topic => !historicalTopic(d, topic.id));
   const historicalTopics = orderedTopics.filter(topic => historicalTopic(d, topic.id));
@@ -598,6 +635,12 @@ export function Settings({
               ) : (
                 <>
                   {k === "thresholds" && <AutomaticThresholdSetting />}
+                  {k === "components" && syllabus && d._onboarding && practicalSubjects.length > 0 && <>
+                    <p className="sub">Disabling Paper 3 hides its presets for new papers. Existing papers and attempts remain available.</p>
+                    {practicalSubjects.map(row => <PracticalTracking
+                      key={row.id} subject={row} enabled={!!d._practicalTracking?.[row.id]}
+                      epoch={d._onboarding!.epoch} service={syllabus} />)}
+                  </>}
                   {(k === "topics" ? currentTopics : d[k]).map((r) => (
                     <div className="listRow" key={r.id}>
                       <span>{describe(d, k, r)}</span>

@@ -44,6 +44,7 @@ MIGRATIONS = (
     journal.delivery_schema,
     syllabus.schema,
     onboarding.schema,
+    syllabus.practical_schema,
 )
 
 

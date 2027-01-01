@@ -90,6 +90,7 @@ export interface SyllabusService {
   }>;
   preview(subject: string, selection: SyllabusSelection): Promise<SyllabusPlan>;
   apply(subject: string, selection: SyllabusSelection & { revision: string; choices: Record<string, string>; addComponents?: boolean }): Promise<{ added: number; linked: number; unresolved: number; componentsAdded?: number }>;
+  setPractical(subject: string, epoch: string, enabled: boolean): Promise<void>;
   forPaper(paper: string): Promise<{ topics: SyllabusTopics | null; maximum?: number }>;
 }
 
@@ -125,6 +126,7 @@ export type SetupCatalogue = Record<string, {
   }>;
   series: string[];
   paperTitles: Record<number, string>;
+  optionalPractical: boolean;
   variantReferenceYear: number | null;
 }>;
 export interface OnboardingService {

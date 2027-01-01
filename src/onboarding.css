@@ -153,6 +153,17 @@
   color: var(--green);
   align-self: center;
 }
+.setupFields .setupPractical {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-weight: 400;
+}
+.setupPractical input {
+  margin: 0;
+  accent-color: var(--green);
+}
 .setupReview {
   display: grid;
   gap: 12px;

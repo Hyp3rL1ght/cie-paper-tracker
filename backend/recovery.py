@@ -151,6 +151,10 @@ def portable(db, root):
         status = onboarding.status(db)
         if status != "existing":
             payload["onboarding"] = onboarding.metadata(db)
+    if db.execute("pragma user_version").fetchone()[0] >= 7 and (
+        disabled := syllabus.disabled_practicals(db)
+    ):
+        payload["disabledPracticals"] = disabled
     return payload
 
 
@@ -192,6 +196,9 @@ def stage(payload):
         if "syllabus" in payload:
             syllabus.schema(temp)
             syllabus.restore_metadata(temp, payload["syllabus"])
+        if "disabledPracticals" in payload:
+            syllabus.practical_schema(temp)
+            syllabus.restore_disabled_practicals(temp, payload["disabledPracticals"])
         return domain.snapshot(temp), verified
 
 
@@ -215,6 +222,8 @@ def check_schema(db, version):
             syllabus.schema(reference)
         if version >= 6:
             onboarding.schema(reference)
+        if version >= 7:
+            syllabus.practical_schema(reference)
         if objects(reference) != objects(db):
             raise RuntimeError(
                 "Unexpected tracker schema. Check version and recovery copy."
@@ -429,7 +438,7 @@ def write_file(path, data):
 def capture(db, root):
     """Caller holds BEGIN IMMEDIATE. Backup via a separate read-only connection."""
     version = db.execute("pragma user_version").fetchone()[0]
-    if version not in (1, 2, 3, 4, 5, 6) or not db.in_transaction:
+    if version not in (1, 2, 3, 4, 5, 6, 7) or not db.in_transaction:
         raise RuntimeError("Backup requires a locked tracker database")
     original = verify(db, root, version)
     history = history_digest(db, version)
@@ -476,6 +485,12 @@ def capture(db, root):
             if version >= 6 and onboarding.metadata(dst) != onboarding.metadata(db):
                 raise RuntimeError(
                     "Physical workspace setup backup verification failed"
+                )
+            if version >= 7 and syllabus.disabled_practicals(
+                dst
+            ) != syllabus.disabled_practicals(db):
+                raise RuntimeError(
+                    "Physical practical preferences backup verification failed"
                 )
         payload = portable(db, root)
         write_file(output / "portable.json", json.dumps(payload).encode())

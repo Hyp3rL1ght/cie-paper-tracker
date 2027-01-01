@@ -5,6 +5,7 @@ export type SubjectDraft = {
   stage: SetupStage;
   papers: Partial<Record<SetupStage, string>>;
   series?: string;
+  includePractical?: boolean;
 };
 
 export const stageLabels: Record<SetupStage, string> = {
@@ -13,17 +14,22 @@ export const stageLabels: Record<SetupStage, string> = {
   A2: "A Level · staged, A2 papers only",
 };
 
+export function eligibleYears(subject: SetupCatalogue[string], minimumYear: number) {
+  return Object.keys(subject.years).map(Number).filter(year => year >= minimumYear).sort((a, b) => a - b);
+}
+
 export function papersFor(subject: SetupCatalogue[string], draft: SubjectDraft) {
   const routes = subject.years[draft.year ?? 0]?.routes[draft.stage] ?? [];
   return routes.length === 1 ? routes[0] :
     routes.find(route => route.join(",") === draft.papers[draft.stage]);
 }
 
-export function setupSelection(code: string, subject: SetupCatalogue[string], draft?: SubjectDraft): SetupSubject | undefined {
-  if (!draft?.year) return;
+export function setupSelection(code: string, subject: SetupCatalogue[string], minimumYear: number, draft?: SubjectDraft): SetupSubject | undefined {
+  if (!draft?.year || draft.year < minimumYear) return;
   const papers = papersFor(subject, draft);
   if (papers) return {
-    code, year: draft.year, stage: draft.stage, papers,
+    code, year: draft.year, stage: draft.stage,
+    papers: subject.optionalPractical && !draft.includePractical ? papers.filter(paper => paper !== 3) : papers,
     series: draft.series && subject.series.includes(draft.series) ? draft.series : null,
   };
 }
