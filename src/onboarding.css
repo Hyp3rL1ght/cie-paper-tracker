@@ -1,0 +1,317 @@
+.setupDialog {
+  width: min(940px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.setupDialog::backdrop {
+  backdrop-filter: blur(3px);
+}
+.setupLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 215px;
+  height: min(570px, calc(100dvh - 36px));
+}
+.setupMain {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.setupHeading {
+  padding: 23px 24px 14px;
+}
+.setupStep {
+  display: inline-flex;
+  padding: 3px 9px;
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  border-radius: 20px;
+  font-size: .78rem;
+  font-weight: 700;
+}
+.setupHeading h2 {
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  line-height: 1.18;
+  letter-spacing: -.025em;
+  margin: 7px 0 5px;
+}
+.setupHeading h2:focus {
+  outline: 0;
+}
+.setupHeading p, .setupScroll p, .setupScroll small,
+.setupCount, .setupRail small, .setupOptional {
+  color: var(--muted);
+}
+.setupScroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 5px 24px 16px;
+  color: inherit;
+}
+.setupGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+.setupCard {
+  min-height: 75px;
+  min-width: 0;
+  justify-content: start;
+  text-align: left;
+  padding: 9px;
+  gap: 8px;
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--surface) 93%, currentColor);
+  transition: background-color 140ms, border-color 140ms;
+}
+.setupCard[aria-pressed=true], .setupSubjectProgress button[aria-current=true] {
+  border-color: color-mix(in srgb, var(--green) 58%, var(--line));
+  background: color-mix(in srgb, var(--green) 15%, var(--surface));
+}
+.setupSubjectIcon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  background: color-mix(in srgb, var(--green) 12%, var(--surface));
+  color: var(--green);
+  border-radius: 8px;
+}
+.setupSubjectIcon svg {
+  width: 19px;
+  height: 19px;
+}
+.setupCard b, .setupReviewSubject b {
+  display: block;
+  line-height: 1.23;
+}
+.setupCard small, .setupReview small, .setupRail small {
+  display: block;
+  font-size: .8rem;
+  margin-top: 2px;
+}
+.setupTick {
+  display: grid;
+  place-items: center;
+  margin-inline-start: auto;
+  color: var(--muted);
+  flex: none;
+}
+.setupCard[aria-pressed=true] .setupTick {
+  color: var(--green);
+}
+.setupFields, .setupComponents {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.setupFieldPair {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+}
+.setupFields label {
+  display: block;
+  font-weight: 650;
+  min-width: 0;
+}
+.setupFields select {
+  display: block;
+  margin-top: 5px;
+  width: 100%;
+  padding: 7px 9px;
+  font-weight: 400;
+}
+.setupComponents {
+  border-block: 1px solid var(--line);
+  padding: 12px 0;
+  gap: 6px;
+}
+.setupComponents p, .setupIncludes p {
+  font-size: .9rem;
+}
+.setupPaperList, .setupReviewList, .setupPhases, .setupSubjectProgress {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.setupPaperList li, .setupIncludes p {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.setupPaperList svg, .setupIncludes svg {
+  flex: none;
+  color: var(--green);
+  align-self: center;
+}
+.setupReview {
+  display: grid;
+  gap: 12px;
+}
+.setupReviewList {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.setupReviewList > li {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1.1fr 1.35fr 1fr;
+  gap: 10px;
+  padding: 10px;
+}
+.setupReviewList > li + li {
+  border-top: 1px solid var(--line);
+}
+.setupReviewSubject {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setupIncludes {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--green) 6%, var(--surface));
+}
+.setupScroll > :first-child {
+  animation: setup-enter 155ms ease-out;
+}
+@keyframes setup-enter {
+  from { opacity: .65; transform: translateY(3px); }
+}
+.setupFooter {
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+}
+.setupFooter p {
+  margin-bottom: 8px;
+}
+.setupFailure {
+  display: grid;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.setupFailure button {
+  justify-self: start;
+}
+.setupActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.setupCount, .setupBack {
+  margin-inline-end: auto;
+}
+.setupRail {
+  overflow: auto;
+  border-inline-start: 1px solid var(--line);
+  padding: 28px 14px;
+  background: color-mix(in srgb, var(--surface) 93%, black);
+}
+.setupPhases > li {
+  display: grid;
+  grid-template-columns: 27px minmax(0, 1fr);
+  gap: 9px;
+  position: relative;
+}
+.setupPhases > li:not(:last-child) {
+  padding-bottom: 21px;
+}
+.setupPhases > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset: 27px auto 0 13px;
+  width: 1px;
+  background: var(--line);
+}
+.setupPhases > li.done::before {
+  background: var(--green);
+}
+.setupPhaseMarker {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  color: var(--muted);
+  font-weight: 700;
+}
+.setupPhases .done .setupPhaseMarker {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 13%, var(--surface));
+}
+.setupPhases [aria-current=step] .setupPhaseMarker {
+  color: var(--surface);
+  background: var(--green);
+  border-color: var(--green);
+}
+.setupPhases li:not(.done):not([aria-current=step]) > .setupPhaseDetail {
+  color: var(--muted);
+}
+.setupPhaseDetail {
+  padding-top: 3px;
+}
+.setupSubjectProgress {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.setupSubjectProgress button {
+  width: 100%;
+  justify-content: start;
+  text-align: left;
+  font-size: .82rem;
+  gap: 4px;
+  padding: 4px;
+  background: transparent;
+  border-color: transparent;
+  line-height: 1.2;
+}
+.setupSubjectProgress button:hover {
+  border-color: var(--line);
+}
+.setupSubjectProgress svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  color: var(--green);
+}
+.setupSubjectProgress button small {
+  display: none;
+}
+@media (max-width: 800px) {
+  .setupLayout { grid-template-columns: minmax(0, 1fr) 170px; }
+  .setupGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .setupLayout { grid-template-columns: minmax(0, 1fr) 86px; }
+  .setupHeading, .setupScroll, .setupFooter { padding-inline: 12px; }
+  .setupRail { padding: 16px 7px; }
+  .setupPhases > li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .setupPhases > li:not(:last-child)::before, .setupPhaseDetail > b + small { display: none; }
+  .setupPhaseDetail > b { font-size: .79rem; }
+  .setupSubjectProgress button span { display: none; }
+  .setupSubjectProgress button small { display: inline; margin: 0; }
+  .setupGrid, .setupFieldPair, .setupReviewList > li { grid-template-columns: minmax(0, 1fr); }
+  .setupCard { min-height: 52px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setupScroll > :first-child { animation: none; }
+  .setupCard { transition: none; }
+}

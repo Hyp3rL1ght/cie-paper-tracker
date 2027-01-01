@@ -13,7 +13,7 @@ async function api<T>(
   });
   const data = await response.json().catch(() => null);
   if (!response.ok)
-    throw Error(data?.detail || "Request failed (" + response.status + ")");
+    throw Error(typeof data?.detail === "string" ? data.detail : "Request failed (" + response.status + ")");
   if (!data) throw Error("Invalid response from tracker");
   onSuccess?.(response.headers);
   return data;
@@ -51,7 +51,18 @@ export function createHttpServices(): Services {
       body: file,
     });
   }
+  async function setup(action: "skip" | "finish", body: object) {
+    await api(`onboarding/${action}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    publish();
+  }
   return {
+    onboarding: {
+      options: () => api("onboarding"),
+      skip: epoch => setup("skip", { epoch }),
+      finish: (epoch, subjects) => setup("finish", { epoch, subjects }),
+    },
     syllabus: {
       options: () => api<Awaited<ReturnType<SyllabusService["options"]>>>("syllabus"),
       preview: (subject, selection) => api(`syllabus/${subject}/preview`, {

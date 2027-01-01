@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import domain, journal, recovery, syllabus
+from . import domain, journal, onboarding, recovery, syllabus
 
 snapshot = domain.snapshot
 
@@ -43,6 +43,7 @@ MIGRATIONS = (
     journal.registration_schema,
     journal.delivery_schema,
     syllabus.schema,
+    onboarding.schema,
 )
 
 
@@ -82,6 +83,8 @@ def initialize(*, desktop_migration=False):
             before = recovery.verify(db, ROOT, target - 1) if target > 1 else None
             history = recovery.history_digest(db, target - 1)
             MIGRATIONS[target - 1](db)
+            if target == 6 and version:
+                onboarding.save(db, "existing")
             after = recovery.verify(db, ROOT, target)
             if history != recovery.history_digest(db, target - 1):
                 raise RuntimeError("Migration changed sync history")

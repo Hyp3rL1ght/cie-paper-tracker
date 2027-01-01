@@ -99,11 +99,13 @@ A ZIP folder cannot use `git pull`. To move to a new release, download and extra
 
 ### Enable your subjects on first launch
 
-1. Open **Settings → Subjects → Add subject**.
-2. Choose a **Supported subject** and save it. Repeat for each subject you study.
-3. **Set up syllabus** opens after you save. Choose your exam year, stage and papers, then choose **Preview topics → Apply syllabus topics**.
+1. In a new workspace, choose the subjects you study and select **Continue**.
+2. Set the examination year, pathway, paper combination and optional series for each subject.
+3. Review the syllabus editions and choose **Finish setup**. The tracker enables your subjects, adds documented past-paper variants and imports the applicable syllabus topics and subtopics.
 
-New workspaces start with no enabled subjects. Updates keep the subjects and syllabuses you already use.
+Use **Skip setup** to start with an empty workspace. Reopen the wizard from **Settings → Start subject setup** while the workspace is unused. Use **Settings → Subjects** to manage subjects in a workspace you already use. Updates keep your existing records and syllabus selections.
+
+The wizard lists only years covered by the bundled editions. It saves series as part of your setup choices. Variant presets come from historical Cambridge component tables, including the [November 2025 tables](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-advanced/cambridge-international-as-and-a-levels/grade-threshold-tables/november-2025/). Confirm the exact code on each past paper and add it when needed.
 
 | Subject | Bundled syllabus editions |
 | --- | --- |

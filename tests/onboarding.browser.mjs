@@ -1,0 +1,213 @@
+// Run after npm run build. Set PLAYWRIGHT_MODULE to an installed Playwright package.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const workspace = await mkdtemp(join(tmpdir(), "cie-onboarding-browser-"));
+const screenshotDir = process.env.ONBOARDING_SCREENSHOTS;
+let server;
+let browser;
+
+async function startServer() {
+  server = spawn(process.env.TRACKER_PYTHON || ".venv/bin/python",
+    ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "0"], {
+      env: { ...process.env, TRACKER_DATA: workspace },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => reject(Error("Tracker did not start")), 10000);
+    server.once("error", reject);
+    server.once("exit", code => {
+      clearTimeout(timeout);
+      reject(Error(`Tracker stopped early (${code})`));
+    });
+    server.stderr.setEncoding("utf8").on("data", message => {
+      const url = message.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+      if (url) {
+        clearTimeout(timeout);
+        resolve(url);
+      }
+    });
+  });
+}
+
+async function stopServer() {
+  if (!server?.pid || server.exitCode !== null || server.signalCode !== null) return;
+  const exited = once(server, "exit");
+  server.kill();
+  await exited;
+}
+
+async function screenshot(page, name) {
+  if (!screenshotDir) return;
+  await mkdir(screenshotDir, { recursive: true });
+  await page.screenshot({ path: join(screenshotDir, name + ".png"), animations: "disabled" });
+}
+
+async function phaseBounds(page) {
+  const dialog = await page.getByRole("dialog").boundingBox();
+  const rail = await page.getByLabel("Setup progress").boundingBox();
+  const { width, height } = page.viewportSize();
+  assert(dialog && rail);
+  assert(dialog.x >= 0 && dialog.y >= 0);
+  assert(dialog.x + dialog.width <= width && dialog.y + dialog.height <= height);
+  assert(rail.x > dialog.x && rail.x + rail.width <= dialog.x + dialog.width);
+  return { dialog, rail };
+}
+
+try {
+  let url = await startServer();
+  browser = await chromium.launch();
+  for (const [name, viewport] of [
+    ["desktop", { width: 1536, height: 960 }],
+    ["laptop", { width: 1024, height: 600 }],
+    ["narrow", { width: 390, height: 700 }],
+  ]) {
+    const page = await browser.newPage({ viewport, colorScheme: name === "laptop" ? "light" : "dark" });
+    page.setDefaultTimeout(5000);
+    await page.goto(url);
+    const dialog = page.getByRole("dialog");
+    const subjects = dialog.locator("button[aria-pressed]");
+    const next = dialog.getByRole("button", { name: "Continue" });
+    await subjects.first().waitFor();
+    assert.equal(await subjects.count(), 9);
+    assert(await next.isDisabled());
+    assert.equal(await dialog.evaluate(el => getComputedStyle(el).colorScheme), "dark");
+    await page.keyboard.press("Tab");
+    assert(await subjects.first().evaluate(el => el === document.activeElement && el.matches(":focus-visible")));
+    await page.keyboard.press("Space");
+    const math = dialog.getByRole("button", { name: "Mathematics 9709", exact: true });
+    assert.equal(await math.getAttribute("aria-pressed"), "true");
+    await page.keyboard.press("Space");
+    assert(await next.isDisabled());
+    await math.click();
+    await dialog.getByRole("button", { name: "Further Mathematics 9231", exact: true }).click();
+    await dialog.getByRole("button", { name: "Physics 9702", exact: true }).click();
+    assert.equal(await dialog.getByText("3 subjects selected").count(), 1);
+    const layout = await phaseBounds(page);
+    await screenshot(page, `${name}-1-subjects`);
+    await next.click();
+    assert.deepEqual(await phaseBounds(page), layout);
+    const year = dialog.getByLabel("Examination year");
+    const stage = dialog.getByLabel("Qualification or pathway");
+    const combination = dialog.getByLabel("Paper combination");
+    await year.selectOption("2026");
+    await stage.selectOption("A");
+    await combination.selectOption("1,3,5,6");
+    await dialog.getByLabel("Examination series").selectOption("Feb/Mar");
+    await dialog.getByRole("button", { name: "Next subject" }).click();
+    await year.selectOption("2028");
+    await stage.selectOption("A2");
+    await combination.selectOption("2,4");
+    assert.match(await dialog.getByText(/carry forward the AS result/).textContent(), /Paper 1 \+ Paper 3/);
+    assert.equal(await dialog.getByRole("option", { name: "Feb/Mar (India)" }).count(), 0);
+    await screenshot(page, `${name}-2-configure`);
+    await dialog.getByRole("button", { name: "Next subject" }).click();
+    await year.selectOption("2027");
+    assert.equal(await dialog.getByText("Paper 3 · Advanced Practical Skills").count(), 1);
+    await dialog.getByRole("button", { name: "Back", exact: true }).click();
+    assert.equal(await year.inputValue(), "2028");
+    assert.equal(await stage.inputValue(), "A2");
+    assert.equal(await combination.inputValue(), "2,4");
+    await dialog.getByRole("button", { name: "Mathematics · Completed", exact: true }).click();
+    await year.selectOption("2028");
+    assert.equal(await combination.inputValue(), "1,3,5,6");
+    await year.selectOption("2026");
+    await dialog.getByRole("button", { name: "Back", exact: true }).click();
+    assert.equal(await math.getAttribute("aria-pressed"), "true");
+    await next.click();
+    assert.equal(await year.inputValue(), "2026");
+    await dialog.getByRole("button", { name: "Physics · Completed", exact: true }).click();
+    await dialog.getByRole("button", { name: "Review setup" }).click();
+    assert.deepEqual(await phaseBounds(page), layout);
+    assert.equal(await dialog.getByText(/Syllabus 2025–2027/).count(), 1);
+    assert.equal(await dialog.getByText(/Syllabus 2026–2027/).count(), 1);
+    assert.equal(await dialog.getByText(/Syllabus 2028–2030/).count(), 1);
+    await screenshot(page, `${name}-3-review`);
+    assert.deepEqual((await (await page.request.get(url + "/api/state")).json()).subjects, []);
+    await page.close();
+  }
+
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.route("**/api/onboarding", route => route.fulfill({ status: 503, json: { detail: "Test catalogue unavailable" } }));
+  await page.goto(url);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("alert").getByText("Test catalogue unavailable").waitFor();
+  await page.unroute("**/api/onboarding");
+  await dialog.getByRole("button", { name: "Retry loading subjects" }).click();
+  await dialog.getByRole("button", { name: "Skip setup" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await stopServer();
+  url = await startServer();
+  await page.goto(url);
+  await page.getByRole("button", { name: "Start subject setup" }).waitFor();
+  assert.equal(await dialog.count(), 0);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const reopen = page.getByRole("button", { name: "Start subject setup" });
+  await reopen.click();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert(await reopen.evaluate(el => el === document.activeElement));
+  await reopen.click();
+  await dialog.getByRole("button", { name: "Biology 9700" }).click();
+  await dialog.getByRole("button", { name: "Continue" }).click();
+  await dialog.getByLabel("Examination year").selectOption("2028");
+  await dialog.getByRole("button", { name: "Review setup" }).click();
+
+  let releaseRequest;
+  const blocked = new Promise(resolve => { releaseRequest = resolve; });
+  await page.route("**/api/onboarding/finish", async route => {
+    await blocked;
+    await route.fulfill({ status: 503, json: { detail: "Test import unavailable" } });
+  });
+  await dialog.getByRole("button", { name: "Finish setup" }).click();
+  await dialog.getByRole("status").getByText("Setting up your workspace…").waitFor();
+  assert(await dialog.getByRole("button", { name: "Finishing…" }).isDisabled());
+  assert(await dialog.getByRole("button", { name: "Back" }).isDisabled());
+  await page.keyboard.press("Escape");
+  assert(await dialog.isVisible());
+  releaseRequest();
+  await dialog.getByRole("alert").getByText(/Test import unavailable/).waitFor();
+  await page.unroute("**/api/onboarding/finish");
+  await dialog.getByRole("button", { name: "Finish setup" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Dashboard", exact: true }).waitFor();
+  const state = async () => (await page.request.get(url + "/api/state")).json();
+  const setup = await state();
+  assert.equal(setup._onboarding.status, "completed");
+  assert.equal(setup.subjects[0].code, "9700");
+  assert(setup.topics.length && setup.components.length);
+  assert.deepEqual(setup.papers, []);
+  assert.deepEqual(setup.attempts, []);
+
+  await page.getByRole("button", { name: "Papers", exact: true }).click();
+  await page.getByRole("button", { name: "Add paper", exact: true }).click();
+  await dialog.getByLabel("Subject and component").selectOption({ label: "Biology · 12 · AS" });
+  await dialog.getByLabel("Exam year").fill("2025");
+  await dialog.getByLabel("Session").selectOption("Oct/Nov");
+  await dialog.getByRole("button", { name: "Save paper", exact: true }).click();
+  await dialog.getByRole("button", { name: "New attempt" }).click();
+  await page.getByLabel("Maximum marks").fill("40");
+  await page.getByLabel("Total earned").fill("28");
+  await page.getByRole("heading", { name: "70% · Grade N/A" }).waitFor();
+  await page.getByRole("button", { name: "Complete attempt" }).click();
+  await page.getByRole("cell", { name: "70% · N/A" }).waitFor();
+  const before = await state();
+  assert.equal(before.attempts[0].status, "Completed");
+  await stopServer();
+  url = await startServer();
+  await page.goto(url + "/#papers");
+  assert.deepEqual(await state(), before);
+  assert.equal(await dialog.count(), 0);
+  await page.getByRole("cell", { name: "70% · N/A" }).waitFor();
+  console.log("Desktop, laptop and narrow layouts, keyboard, failure/retry, skip, marking and restart persistence passed.");
+} finally {
+  await browser?.close();
+  await stopServer();
+  await rm(workspace, { recursive: true, force: true });
+}

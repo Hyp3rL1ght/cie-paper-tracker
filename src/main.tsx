@@ -33,6 +33,7 @@ import { Papers } from "./Papers";
 import { MarkPage } from "./Mark";
 import { ErrorLog } from "./ErrorLog";
 import { Empty } from "./ui";
+import { Onboarding } from "./Onboarding";
 import "./style.css";
 
 const android = import.meta.env.MODE === "android";
@@ -81,6 +82,14 @@ function App() {
     [open, O] = useState(false),
     [error, E] = useState(""),
     [loading, L] = useState(false);
+  const [setupIntent, setSetupIntent] = useState<{ epoch: string; open: boolean }>();
+  const setup = android ? undefined : d?._onboarding;
+  const canSetup = setup && services.onboarding && !d?.subjects.length &&
+    (setup.status === "skipped" || setup.status === "fresh");
+  const setupOpen = canSetup && (setupIntent?.epoch === setup.epoch
+    ? setupIntent.open
+    : setup.status === "fresh");
+  const reopenSetup = canSetup ? () => setSetupIntent({ epoch: setup.epoch, open: true }) : undefined;
   const selected = editing ?? d?.attempts.find(attempt => attempt.id === attemptLink) ?? null;
   const blocker = useRef<(() => Promise<boolean>) | null>(null);
   const [retry, setRetry] = useState(0);
@@ -284,9 +293,12 @@ function App() {
           ) : !android && !d.subjects.length && page !== "Settings" && !attemptLink ? (
             <section className="panel">
               <Empty title="No subjects enabled">
-                Add a subject in Settings → Subjects to start tracking your papers.
+                {canSetup ? "Choose the subjects and syllabuses you study to get started." :
+                  "Add a subject in Settings → Subjects to start tracking your papers."}
               </Empty>
-              <button onClick={() => void go("Settings")}>Open Settings</button>
+              {reopenSetup
+                ? <button onClick={reopenSetup}>Start subject setup</button>
+                : <button onClick={() => void go("Settings")}>Open Settings</button>}
             </section>
           ) : (
             <>
@@ -324,7 +336,7 @@ function App() {
               )}
               {!android && page === "Error Log" && <ErrorLog d={d} />}
               {page === "Settings" && (
-                <Settings {...{ d, save, remove }} />
+                <Settings {...{ d, save, remove, reopenSetup }} />
               )}
             </>
           )}
@@ -332,7 +344,19 @@ function App() {
       </main>
     </div>
   );
-  return <ThresholdProvider>{content}</ThresholdProvider>;
+  return <ThresholdProvider>
+    {content}
+    {setupOpen && services.onboarding && <Onboarding
+      key={setup.epoch} epoch={setup.epoch} service={services.onboarding}
+      close={completed => {
+        setSetupIntent({ epoch: setup.epoch, open: false });
+        if (completed) {
+          A(null);
+          move("Dashboard");
+        }
+      }}
+    />}
+  </ThresholdProvider>;
 }
 const root = createRoot(document.getElementById("root")!);
 async function start() {

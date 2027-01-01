@@ -25,6 +25,17 @@ Tests use temporary directories. They cover marking validation, exact grade boun
 
 Desktop Preview 2 was verified in native Linux Firefox using disposable workspaces. A new workspace started with zero subjects and showed an empty state instead of statistics on the study pages. All nine subjects were enabled and populated in Settings, then checked after restart and portable restore. The native updater rebuilt a Preview 1 checkout and preserved the workspace’s subjects, syllabus links, paper, marks, note, attached PDF and countdown setting. Firefox also retained its automatic threshold preference. The Python suite passed 85 of 86 tests. The sole failure was the existing Android pairing rollback test.
 
+The desktop onboarding wizard is covered by temporary-workspace regression tests, including migration from schema 5, rollback, retries, and backup and restore. To run the browser scenario, build the app and provide a test-only Playwright installation. The scenario starts and stops its own tracker on an available loopback port. Set `ONBOARDING_SCREENSHOTS` to save captures.
+
+```sh
+browser_tools=$(mktemp -d)
+npm install --prefix "$browser_tools" playwright@1.66.1
+PLAYWRIGHT_BROWSERS_PATH="$browser_tools/browsers" "$browser_tools/node_modules/.bin/playwright" install chromium
+PLAYWRIGHT_MODULE="$browser_tools/node_modules/playwright/index.mjs" \
+  PLAYWRIGHT_BROWSERS_PATH="$browser_tools/browsers" \
+  ONBOARDING_SCREENSHOTS=tmp/onboarding-screenshots node tests/onboarding.browser.mjs
+```
+
 ## Update troubleshooting
 
 - The launcher records successful preparation under the checkout's ignored `.desktop/` directory. It compares actual file contents, so it handles several pulls, local changes and reversions.

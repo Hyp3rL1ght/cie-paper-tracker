@@ -114,7 +114,27 @@ export type PairRequest = Pick<PairInfo, "match" | "registration" | "candidate">
   action: "inspect" | "issue" | "cancel" | "approve" | "revoke" | "begin" |
           "confirm" | "unpair" | "check" | "preview" | "activate" | "sync" | "cancel-sync";
 };
+export type SetupStage = SyllabusSelection["stage"];
+export type SetupSubject = SyllabusSelection & { code: string; series: string | null };
+export type SetupCatalogue = Record<string, {
+  name: string;
+  years: Record<number, {
+    sourceYears: number[];
+    revision: number;
+    routes: Record<SetupStage, number[][]>;
+  }>;
+  series: string[];
+  paperTitles: Record<number, string>;
+  variantReferenceYear: number | null;
+}>;
+export interface OnboardingService {
+  options(): Promise<{ subjects: SetupCatalogue }>;
+  skip(epoch: string): Promise<void>;
+  finish(epoch: string, subjects: SetupSubject[]): Promise<void>;
+}
+
 export interface Services {
+  onboarding?: OnboardingService;
   syllabus?: SyllabusService;
   pairing?: (request: PairRequest) => Promise<PairInfo>;
   local?: LocalFiles;

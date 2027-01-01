@@ -16,7 +16,16 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import cambridge, domain, journal, recovery, store, syllabus, transfer
+from . import (
+    cambridge,
+    domain,
+    journal,
+    onboarding,
+    recovery,
+    store,
+    syllabus,
+    transfer,
+)
 from .models import MODELS
 
 
@@ -121,6 +130,7 @@ def state_with_versions():
             store.snapshot(db),
             _deleteVersions=versions,
             _syllabusTopicViews=syllabus.topic_views(db),
+            _onboarding={"status": onboarding.status(db), "epoch": epoch},
         )
 
 
@@ -174,60 +184,115 @@ def apply_syllabus(subject: UUID, request: SyllabusApply):
         plan = syllabus.preview(db, uid, request.year, request.stage, request.papers)
         if plan["revision"] != request.revision:
             raise HTTPException(409, "Topics changed. Preview the syllabus again.")
-        edition = plan["edition"]
-        catalogue = {
-            node["key"]: node for node in syllabus.EDITIONS[edition][1]["topics"]
-        }
-        syllabus.save_selection(
-            db, uid, request.year, request.stage, edition, request.papers
+        return apply_syllabus_plan(db, plan, request.choices, request.addComponents)
+
+
+def apply_syllabus_plan(db, plan, choices, add_components):
+    uid = plan["subject"]
+    edition = plan["edition"]
+    catalogue = {node["key"]: node for node in syllabus.EDITIONS[edition][1]["topics"]}
+    syllabus.save_selection(
+        db, uid, plan["year"], plan["stage"], edition, plan["papers"]
+    )
+    allowed = {
+        row["node"]: {t["id"] for t in row.get("candidates", [])}
+        for row in plan["rows"]
+    }
+    if any(
+        str(topic) not in allowed.get(node, set()) for node, topic in choices.items()
+    ):
+        raise ValueError("Choose an existing topic offered in the review.")
+    added = linked = unresolved = 0
+    for row in plan["rows"]:
+        node = row["node"]
+        if row["action"] == "present":
+            continue
+        topic = row.get("topic") or choices.get(node)
+        if row["action"] == "add":
+            topic = str(uuid4())
+            store.save(
+                db,
+                "topics",
+                {
+                    "id": topic,
+                    "subject": uid,
+                    "name": syllabus.record_name(catalogue[node]),
+                    "version": edition,
+                },
+            )
+            added += 1
+        elif topic:
+            linked += 1
+        else:
+            unresolved += 1
+            continue
+        db.execute(
+            "INSERT INTO syllabus_links VALUES (?,?,?,?)",
+            (uid, edition, node, str(topic)),
         )
-        allowed = {
-            row["node"]: {t["id"] for t in row.get("candidates", [])}
-            for row in plan["rows"]
-        }
-        if any(
-            str(topic) not in allowed.get(node, set())
-            for node, topic in request.choices.items()
-        ):
-            raise ValueError("Choose an existing topic offered in the review.")
-        added = linked = unresolved = 0
-        for row in plan["rows"]:
-            node = row["node"]
-            if row["action"] == "present":
-                continue
-            topic = row.get("topic") or request.choices.get(node)
-            if row["action"] == "add":
-                topic = str(uuid4())
-                store.save(
-                    db,
-                    "topics",
-                    {
-                        "id": topic,
-                        "subject": uid,
-                        "name": syllabus.record_name(catalogue[node]),
-                        "version": edition,
-                    },
-                )
-                added += 1
-            elif topic:
-                linked += 1
-            else:
-                unresolved += 1
-                continue
-            db.execute(
-                "INSERT INTO syllabus_links VALUES (?,?,?,?)",
-                (uid, edition, node, str(topic)),
+    result = {"added": added, "linked": linked, "unresolved": unresolved}
+    if add_components:
+        code = syllabus.EDITIONS[edition][0]
+        components = list(
+            syllabus.missing_components(
+                db, uid, code, plan["papers"], year=plan["year"], stage=plan["stage"]
             )
-        result = {"added": added, "linked": linked, "unresolved": unresolved}
-        if request.addComponents:
-            code = syllabus.EDITIONS[edition][0]
-            components = list(
-                syllabus.missing_components(db, uid, code, request.papers)
+        )
+        for component in components:
+            store.save(db, "components", {"id": str(uuid4()), **component})
+        result["componentsAdded"] = len(components)
+    return result
+
+
+@app.get("/api/onboarding")
+def onboarding_options():
+    return onboarding.options()
+
+
+def setup_status(db, epoch):
+    if str(epoch) != journal.scope(db)[1]:
+        raise HTTPException(
+            409, "The workspace changed. Reload it before running setup."
+        )
+    return onboarding.status(db)
+
+
+@app.post("/api/onboarding/skip")
+def skip_onboarding(request: onboarding.SkipRequest):
+    with store.database() as db:
+        if setup_status(db, request.epoch) not in ("fresh", "skipped"):
+            raise HTTPException(
+                409, "This workspace already has data. Manage subjects in Settings."
             )
-            for component in components:
-                store.save(db, "components", {"id": str(uuid4()), **component})
-            result["componentsAdded"] = len(components)
-        return result
+        onboarding.save(db, "skipped")
+    return {"status": "skipped"}
+
+
+@app.post("/api/onboarding/finish")
+def finish_onboarding(request: onboarding.SetupRequest):
+    subjects = onboarding.validate_subjects(request.subjects)
+    with store.database() as db:
+        status = setup_status(db, request.epoch)
+        if status == "completed" and onboarding.metadata(db)["subjects"] == subjects:
+            return {"status": "completed"}
+        if status not in ("fresh", "skipped"):
+            raise HTTPException(
+                409, "This workspace already has data. Manage subjects in Settings."
+            )
+        for selection in subjects:
+            code = selection["code"]
+            uid = str(uuid4())
+            store.save(
+                db,
+                "subjects",
+                {"id": uid, "code": code, "name": syllabus.CATALOGUE["names"][code]},
+            )
+            plan = syllabus.preview(
+                db, uid, selection["year"], selection["stage"], selection["papers"]
+            )
+            apply_syllabus_plan(db, plan, {}, True)
+        onboarding.save(db, "completed", subjects)
+    return {"status": "completed"}
 
 
 @app.get("/api/syllabus/papers/{paper}")

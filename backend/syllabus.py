@@ -10,6 +10,43 @@ CATALOGUE = json.loads(
     Path(__file__).with_name("syllabus_catalogue.json").read_text(encoding="utf-8")
 )
 ASSESSMENTS = CATALOGUE["assessments"]
+REFERENCE_COMPONENTS = CATALOGUE["referenceComponents"]
+PAPER_TITLES = {
+    "9709": {
+        1: "Pure Mathematics 1",
+        2: "Pure Mathematics 2",
+        3: "Pure Mathematics 3",
+        4: "Mechanics",
+        5: "Probability & Statistics 1",
+        6: "Probability & Statistics 2",
+    },
+    "9231": {
+        1: "Further Pure Mathematics 1",
+        2: "Further Pure Mathematics 2",
+        3: "Further Mechanics",
+        4: "Further Probability & Statistics",
+    },
+    "9702": {
+        1: "Multiple Choice",
+        2: "AS Level Structured Questions",
+        3: "Advanced Practical Skills",
+        4: "A Level Structured Questions",
+        5: "Planning, Analysis and Evaluation",
+    },
+    "9701": {
+        1: "Multiple Choice",
+        2: "AS Level Structured Questions",
+        3: "Advanced Practical Skills",
+        4: "A Level Structured Questions",
+        5: "Planning, Analysis and Evaluation",
+    },
+    "9618": {
+        1: "Theory Fundamentals",
+        2: "Fundamental Problem-solving and Programming Skills",
+        3: "Advanced Theory",
+        4: "Practical",
+    },
+}
 EDITIONS = {
     entry["edition"]: (code, entry)
     for code, editions in CATALOGUE["subjects"].items()
@@ -323,11 +360,19 @@ def preview(db, subject, year, stage, papers):
     return plan
 
 
-def missing_components(db, subject, code, papers):
-    """Offer only paper codes found in published raw component rows."""
+def missing_components(db, subject, code, papers, *, year, stage):
+    """Offer paper codes observed in raw component rows, independent of session."""
     assessment = ASSESSMENTS.get(code)
-    if not assessment:
+    reference = REFERENCE_COMPONENTS.get(code)
+    if not (assessment or reference):
         return
+    variants = (
+        {key: paper["variants"] for key, paper in assessment["papers"].items()}
+        if assessment
+        else reference["variants"]
+    )
+    entry = edition_for(code, year)
+    as_papers = {paper for route in entry["routes"]["AS"] for paper in route}
     existing = {
         (name.strip(), variant.strip())
         for name, variant in db.execute(
@@ -337,14 +382,13 @@ def missing_components(db, subject, code, papers):
         )
     }
     for number in papers:
-        paper = assessment["papers"][str(number)]
-        for variant in map(str, paper["variants"]):
+        for variant in map(str, variants.get(str(number), [])):
             if (str(number), variant) not in existing:
                 yield {
                     "subject": subject,
                     "name": str(number),
                     "variant": variant,
-                    "stage": "AS" if paper["asWeight"] is not None else "A2",
+                    "stage": "AS" if stage != "A2" and number in as_papers else "A2",
                 }
 
 

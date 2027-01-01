@@ -11,6 +11,33 @@
     "9702": "Physics",
     "9990": "Psychology"
   },
+  "referenceComponents": {
+    "9709": {
+      "source": "https://www.cambridgeinternational.org/Images/749725-mathematics-9709-november-2025-grade-threshold-table.pdf",
+      "year": 2025,
+      "variants": {"1": [1, 2, 3, 5], "2": [1, 2, 3, 5], "3": [1, 2, 3, 5], "4": [1, 2, 3, 5], "5": [1, 2, 3, 5], "6": [1, 2, 3, 5]}
+    },
+    "9231": {
+      "source": "https://www.cambridgeinternational.org/Images/749711-further-mathematics-a-level-9231-november-2025-grade-threshold-table.pdf",
+      "year": 2025,
+      "variants": {"1": [1, 2, 3, 4], "2": [1, 2, 3, 4], "3": [1, 2, 3, 4], "4": [1, 2, 3, 4]}
+    },
+    "9702": {
+      "source": "https://www.cambridgeinternational.org/Images/749728-physics-9702-november-2025-grade-threshold-table.pdf",
+      "year": 2025,
+      "variants": {"1": [1, 2, 3, 4], "2": [1, 2, 3, 4], "3": [1, 3, 4, 5, 6, 7, 8], "4": [1, 2, 3, 4], "5": [1, 2, 3, 4]}
+    },
+    "9701": {
+      "source": "https://www.cambridgeinternational.org/Images/749698-chemistry-9701-november-2025-grade-threshold-table.pdf",
+      "year": 2025,
+      "variants": {"1": [1, 2, 3, 4], "2": [1, 2, 3, 4], "3": [1, 3, 4, 5, 6, 7, 8], "4": [1, 2, 3, 4], "5": [1, 2, 3, 4]}
+    },
+    "9618": {
+      "source": "https://www.cambridgeinternational.org/Images/749702-computer-science-9618-november-2025-grade-threshold-table.pdf",
+      "year": 2025,
+      "variants": {"1": [1, 2, 3], "2": [1, 2, 3], "3": [1, 2, 3], "4": [1, 2, 3]}
+    }
+  },
   "subjects": {
     "9702": [{
       "edition": "9702-2028-2030",
@@ -59,7 +86,8 @@
             4,
             5
           ]
-        ]
+        ],
+        "A": [[1, 2, 3, 4, 5]]
       },
       "topics": [
         {"key": "1", "number": "1", "title": "Physical quantities and units", "parent": null, "papers": [1, 2], "page": 16},
@@ -205,7 +233,8 @@
             4,
             5
           ]
-        ]
+        ],
+        "A": [[1, 2, 3, 4, 5]]
       },
       "topics": [
         {"key": "as/physical", "number": null, "title": "Physical chemistry", "parent": null, "papers": [1, 2], "page": 10, "selectable": false},
@@ -412,7 +441,8 @@
             3,
             4
           ]
-        ]
+        ],
+        "A": [[1, 3, 4, 5], [1, 3, 5, 6]]
       },
       "topics": [
         {"key": "1", "number": "1", "title": "Pure Mathematics 1 (for Paper 1)", "parent": null, "papers": [1], "page": 19, "populateChildren": true},
@@ -513,7 +543,8 @@
             2,
             3
           ]
-        ]
+        ],
+        "A": [[1, 2, 3, 4]]
       },
       "topics": [
         {"key": "1", "number": "1", "title": "Further Pure Mathematics 1 (for Paper 1)", "parent": null, "papers": [1], "page": 16, "populateChildren": true},
@@ -588,7 +619,8 @@
             3,
             4
           ]
-        ]
+        ],
+        "A": [[1, 2, 3, 4]]
       },
       "topics": [
         {"key": "1", "number": "1", "title": "Information representation", "parent": null, "papers": [1], "page": 14},

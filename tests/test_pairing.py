@@ -158,7 +158,8 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.send(self.request).status_code, 401)
         with store.database() as db:
             self.assertEqual(
-                db.execute("SELECT failures,challenge FROM sync_pairing").fetchone(), (5, "")
+                db.execute("SELECT failures,challenge FROM sync_pairing").fetchone(),
+                (5, ""),
             )
         self.issue()
         self.admin("cancel")
@@ -212,12 +213,11 @@ class Pairing(unittest.TestCase):
         self.assertEqual(self.client.get(status, headers=other).status_code, 401)
 
     def test_v2_rollback_and_repeat(self):
+        # Build the old schema directly so later migrations cannot leak into the fixture.
+        self.enterContext(patch.object(store, "ROOT", self.root / "v2"))
+        with patch.object(store, "MIGRATIONS", store.MIGRATIONS[:2]):
+            store.initialize()
         with store.database() as db:
-            db.execute("DROP TABLE sync_pdf_holds")
-            db.execute("DROP TABLE sync_conflicts")
-            db.execute("DROP TABLE sync_pairing")
-            db.execute("DROP TABLE sync_devices")
-            db.execute("PRAGMA user_version=2")
             initial = list(db.iterdump())
 
         def fail(db):

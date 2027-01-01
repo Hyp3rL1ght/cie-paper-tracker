@@ -8,7 +8,7 @@ import secrets
 import time
 from uuid import uuid4
 
-from . import domain, journal, recovery, store, syllabus
+from . import domain, journal, onboarding, recovery, store, syllabus
 from .models import MODELS
 
 HEADER = ["table", "id", "record_json"]
@@ -179,7 +179,11 @@ def restore(db, payload, apply):
                 domain.insert(db, kind, item)
         if "syllabus" in payload:
             syllabus.restore_metadata(db, payload["syllabus"])
-        if db.execute("pragma user_version").fetchone()[0] >= 3:
+        version = db.execute("pragma user_version").fetchone()[0]
+        if version >= 6:
+            metadata = payload.get("onboarding", {"status": "existing", "subjects": []})
+            onboarding.save(db, metadata["status"], metadata["subjects"])
+        if version >= 3:
             journal.revoke(db)
         db.execute("UPDATE sync_dataset SET epoch=?", (journal.uid(),))
         journal.baseline(db)

@@ -523,10 +523,12 @@ export function Settings({
   d,
   save,
   remove,
+  reopenSetup,
 }: {
   d: DB;
   save: Save;
   remove: Remove;
+  reopenSetup?: () => void;
 }) {
   const [section, S] = useState(""),
     [editor, E] = useState<{ k: CatalogTable; item?: Entity } | null>(null),
@@ -561,6 +563,13 @@ export function Settings({
   ] as const;
   return (
     <div className="settings">
+      {reopenSetup && <section className="panel">
+        <button className="settingRow" onClick={reopenSetup}>
+          <GraduationCap />
+          <span><b>Start subject setup</b><small>Choose subjects and import bundled syllabus topics</small></span>
+          <ChevronRight />
+        </button>
+      </section>}
       {pairing && <section className="panel">
         <button className="settingRow" aria-expanded={section==="pairing"}
           onClick={()=> S(section==="pairing"?"":"pairing")}>
