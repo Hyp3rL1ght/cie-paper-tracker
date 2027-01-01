@@ -664,5 +664,6 @@ async def desktop_shutdown(request: Request):
     return app.state.desktop_instance
 
 
-if Path("dist").is_dir():
-    app.mount("/", StaticFiles(directory="dist", html=True), name="web")
+frontend = Path(os.environ.get("TRACKER_FRONTEND_DIR", "dist")).resolve()
+if frontend.is_dir():
+    app.mount("/", StaticFiles(directory=frontend, html=True), name="web")

@@ -122,7 +122,8 @@ def recover_held_pdf(db, root, digest, destination):
     ).fetchone():
         raise ValueError("No PDF hold for this digest")
     raw = read_pdf(root, digest)
-    fd = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    fd = os.open(destination, flags, 0o600)
     try:
         with os.fdopen(fd, "wb") as out:
             out.write(raw)

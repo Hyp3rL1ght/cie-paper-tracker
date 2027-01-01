@@ -231,6 +231,8 @@ def load_app():
     ):
         os.environ.pop(name, None)
 
+    os.environ["TRACKER_FRONTEND_DIR"] = str(ROOT / "dist")
+
     from backend.main import app
 
     return app

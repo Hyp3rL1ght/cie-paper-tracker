@@ -1,6 +1,4 @@
 @echo off
-call "%~dp0start.cmd" --stop %*
-if errorlevel 1 (
-    pause
-    exit /b 1
-)
+setlocal DisableDelayedExpansion
+set "TRACKER_PAUSE_ON_ERROR=1"
+"%~dp0start.cmd" --stop %*
