@@ -51,13 +51,13 @@ def request(port, method="GET", token=None):
     with closing(http.client.HTTPConnection(HOST, port, timeout=0.5)) as connection:
         try:
             connection.request(method, CONTROL, headers=headers)
-            response = connection.getresponse()
-            if response.status == 200:
-                value = json.loads(response.read(2048))
-                if isinstance(value, dict) and value.get("checkout") == identifier(
-                    ROOT
-                ):
-                    return value
+            with connection.getresponse() as response:
+                if response.status == 200:
+                    value = json.loads(response.read(2048))
+                    if isinstance(value, dict) and value.get("checkout") == identifier(
+                        ROOT
+                    ):
+                        return value
         except (OSError, http.client.HTTPException, ValueError):
             pass
     return None
@@ -125,11 +125,11 @@ def launch(port, workspace, open_browser):
     )
 
 
-def stop(port, *, wait=False):
+def stop(port):
     instance = request(port)
     if instance is None:
         report(f"No healthy tracker from this checkout is listening on port {port}.")
-        return
+        return False
     if not instance.get("background"):
         raise RuntimeError(
             "This tracker was started in the foreground. Press Ctrl+C in its terminal."
@@ -149,15 +149,7 @@ def stop(port, *, wait=False):
         )
     report(f"Tracker on port {port} is shutting down gracefully.")
 
-    if wait:
-        deadline = time.monotonic() + START_TIMEOUT
-        while time.monotonic() < deadline:
-            if is_available(port):
-                return
-            time.sleep(0.1)
-        raise RuntimeError(
-            f"Tracker on port {port} did not stop in time. Stop it and retry."
-        )
+    return True
 
 
 def is_available(port):

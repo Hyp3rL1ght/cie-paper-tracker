@@ -2,7 +2,7 @@ import io
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -127,10 +127,35 @@ class DesktopUpdate(unittest.TestCase):
         self.assertEqual(plan.state.read_bytes(), before)
         self.assertEqual(list(self.runtime.iterdir()), [plan.state])
 
+    def test_stop_waits_for_lease_even_if_socket_is_free(self):
+        with ExitStack() as server:
+            server.enter_context(update.lock(self.runtime / "8082.server"))
+            server.enter_context(update.workspace_lock(self.root / "study"))
+
+            def finish_shutdown(_delay):
+                available.assert_not_called()
+                server.close()
+
+            with (
+                patch.object(
+                    background, "is_available", return_value=True
+                ) as available,
+                patch.object(
+                    update.time, "sleep", side_effect=finish_shutdown
+                ) as sleep,
+            ):
+                update.wait_for_server_stop(8082)
+            sleep.assert_called_once()
+            available.assert_called_once_with(8082)
+
     def test_diagnostics_escape_unrepresentable_paths(self):
         with (
-            io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict") as out,
-            io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict") as err,
+            io.TextIOWrapper(
+                io.BytesIO(), encoding="cp1252", errors="strict", newline="\n"
+            ) as out,
+            io.TextIOWrapper(
+                io.BytesIO(), encoding="cp1252", errors="strict", newline="\n"
+            ) as err,
             redirect_stdout(out),
             redirect_stderr(err),
         ):

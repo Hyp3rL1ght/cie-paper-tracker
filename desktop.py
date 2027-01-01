@@ -160,7 +160,8 @@ def update(port, workspace, explicit_workspace):
         if shared_changes:
             desktop_update.idle_ports(selected=port)
         if restart:
-            desktop_background.stop(port, wait=True)
+            desktop_background.stop(port)
+            desktop_update.wait_for_server_stop(port)
             instance = None
 
         # Refuse a port conflict before touching any workspace.
@@ -353,7 +354,8 @@ def main():
                         )
                     migrate_copy(workspace, destination)
             elif args.stop:
-                desktop_background.stop(args.port)
+                if desktop_background.stop(args.port):
+                    desktop_update.wait_for_server_stop(args.port)
             elif args.background:
                 desktop_background.launch(args.port, workspace, not args.no_browser)
             else:

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -44,6 +45,21 @@ def lock(path):
 
 def workspace_lock(workspace):
     return lock(workspace / ".desktop.lock")
+
+
+def wait_for_server_stop(port):
+    deadline = time.monotonic() + background.START_TIMEOUT
+    while time.monotonic() < deadline:
+        try:
+            # The listener can close before application shutdown. The server
+            # lease is released after the workspace lease and proves both ended.
+            with lock(background.RUNTIME / f"{port}.server"):
+                if background.is_available(port):
+                    return
+        except Busy:
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f"Tracker on port {port} did not release its locks and port.")
 
 
 def idle_ports(selected=None):

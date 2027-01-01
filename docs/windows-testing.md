@@ -25,7 +25,7 @@ if ($LASTEXITCODE) { throw 'Source setup failed' }
 $python = '.\.venv\Scripts\python.exe'
 & $python -m pip install -r requirements-test.txt ruff==0.17.6
 & $python tests/probe_pdftotext.py
-& $python -m unittest discover -s tests -p desktop_lifecycle.py -v
+& $python -W error::ResourceWarning -m unittest discover -s tests -p desktop_lifecycle.py -v
 & $python -m unittest discover -s tests -v
 & $python -m ruff check backend tests desktop.py desktop_background.py desktop_update.py
 npm.cmd test
@@ -62,8 +62,18 @@ The same log showed four `pdftotext` failures with exit 99 in binary pipe mode. 
 
 The follow-up passed 104 Python tests and the two launcher scenarios on Linux, including the forced CP1252 stream and Unicode workspace. The four PDF fixtures passed in both modes with local Poppler 26.11.0. The Android and canonical fixtures passed with implicit-encoding warnings treated as errors. Frontend tests, Ruff, ESLint, TypeScript and the production build also passed.
 
+## Second native CI run and shutdown follow-up
+
+The Windows Python 3.14 job at `ad2ab89` passed 103 of 104 Python tests, including migration, attachment cleanup, Android CSV, canonical bytes and all four threshold cases. The runner resolved Xpdf 4.06 from Git for Windows. The binary-pipe probe exited 99 with usage output, and the regular-file probe succeeded.
+
+The remaining Python assertion compared an OS-dependent newline against LF. The test now gives its in-memory streams an explicit LF policy and still compares the actual CP1252 bytes and Unicode escape exactly.
+
+The launcher log records the deliberate unauthenticated shutdown returning 403 and all three authenticated shutdowns returning 200. Migration, HTTP reads and restart had reached the final teardown. The warning came from the test leaving the expected HTTP error response open. The reported workspace cleanup error came from deleting temporary files after the port became available while the server could still hold the workspace lease. The launcher now waits for the server lease and port, and the test closes every response and verifies workspace ownership before requesting shutdown. Unexpected HTTP errors retain their original status and traceback with a response note.
+
+Linux follow-up verification covered 105 Python tests and all three real-launcher scenarios, including cleanup after an unexpected HTTP error. Native confirmation of the new shutdown ordering and the corrected newline assertion remains pending.
+
 ## Pending native evidence
 
-- Re-run the full matrix with the W1 fixes, including Windows x64 Python 3.13 and 3.14. Confirm extraction with the actual runner binary, launcher behavior under its native console encoding, and staging cleanup under Windows file-sharing rules. The updated workflow was checked locally for YAML parsing and matrix configuration.
+- Re-run the full matrix with the shutdown follow-up, including Windows x64 Python 3.13 and 3.14. Confirm the strict diagnostic assertion, authenticated shutdown, workspace lock release and temporary-file cleanup.
 - Windows dependency resolution and fresh source build, PowerShell and Explorer launch, default-browser opening, foreground Ctrl+C, interrupted update recovery, forced termination and reboot.
 - Actual standard-user NTFS file and directory durability. Preserve any Windows errors and launcher logs in `.desktop` within the disposable checkout. Poppler PDF fixture tests require `pdftotext` on PATH and report a skip if it is absent.

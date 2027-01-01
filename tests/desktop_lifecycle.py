@@ -6,7 +6,6 @@ import socket
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -16,6 +15,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from test_migrations import fixture
 
 import desktop_background as background
+import desktop_update as update
 from backend import recovery, store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,7 +32,7 @@ class DesktopLifecycle(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(
             self.enterContext(tempfile.TemporaryDirectory(prefix="cie-w1-"))
-        )
+        ).resolve()
         self.workspace = self.tmp / "Étude 雪 & %USERNAME% data"
         self.other = self.tmp / "other data"
         self.port = free_port()
@@ -43,6 +43,7 @@ class DesktopLifecycle(unittest.TestCase):
             "TRACKER_APPEARANCE_FILE": str(self.tmp / "appearance"),
         }
         self.opener = build_opener(ProxyHandler({}))
+        self.addCleanup(self.verify_workspace_released)
         self.addCleanup(self.stop)
 
     def run_launcher(self, *args, launcher="start.cmd", workspace=None, port=None):
@@ -73,28 +74,53 @@ class DesktopLifecycle(unittest.TestCase):
         self.assertEqual(result.returncode, 0, output)
         return output
 
-    def get(self, path, method="GET"):
+    def get(self, path, method="GET", *, status=200):
         request = Request(
             f"http://127.0.0.1:{self.port}{path}",
             headers={"X-Tracker": "local"},
             method=method,
         )
-        with self.opener.open(request, timeout=5) as response:
-            return response.read()
+        try:
+            with self.opener.open(request, timeout=5) as response:
+                self.assertEqual(response.status, status)
+                return response.read()
+        except HTTPError as exc:
+            with exc:
+                body = exc.read(2048)
+                if exc.code == status:
+                    return body
+                exc.add_note(f"Unexpected response to {method} {path}: {body!r}")
+            raise
+
+    def verify_workspace_released(self):
+        if self.workspace.is_dir():
+            with update.workspace_lock(self.workspace):
+                pass
 
     def stop(self):
-        if background.request(self.port) is None:
-            return
+        instance = background.request(self.port)
+        if instance is not None:
+            self.assertEqual(
+                instance["workspace"], background.identifier(self.workspace)
+            )
+            self.assertTrue(instance["background"])
+            if WINDOWS:
+                self.assert_ok(self.run_launcher(launcher="stop-desktop.cmd"))
+            else:
+                self.assert_ok(self.run_launcher("--stop"))
+        if (background.RUNTIME / f"{self.port}.server").exists():
+            # Also wait when the endpoint has already gone away.
+            update.wait_for_server_stop(self.port)
+
+    def launch(self):
         if WINDOWS:
-            self.assert_ok(self.run_launcher(launcher="stop-desktop.cmd"))
-        else:
-            self.assert_ok(self.run_launcher("--stop"))
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline:
-            if background.is_available(self.port):
-                return
-            time.sleep(0.1)
-        self.fail("Tracker failed to release its port after graceful shutdown")
+            return self.run_launcher(
+                "--no-browser",
+                "--data-dir",
+                '"%TRACKER_DATA%"',
+                launcher="launch-desktop.cmd",
+            )
+        return self.run_launcher("--background", "--no-browser")
 
     def test_migrate_launch_reuse_conflicts_and_restart(self):
         with patch.object(store, "ROOT", self.workspace), store.database() as db:
@@ -113,17 +139,7 @@ class DesktopLifecycle(unittest.TestCase):
         recovery.restore_copy(point.parent, restored)
         self.assertEqual(recovery.offline_schema(restored), 1)
 
-        def launch():
-            if WINDOWS:
-                return self.run_launcher(
-                    "--no-browser",
-                    "--data-dir",
-                    data_arg,
-                    launcher="launch-desktop.cmd",
-                )
-            return self.run_launcher("--background", "--no-browser")
-
-        self.assert_ok(launch())
+        self.assert_ok(self.launch())
         self.assertIn(b"<html", self.get("/"))
         state = json.loads(self.get("/api/state"))
         self.assertTrue(any(row["notes"] == "Draft" for row in state["attempts"]))
@@ -132,12 +148,11 @@ class DesktopLifecycle(unittest.TestCase):
         self.assertEqual(self.get(pdf), b"%PDF-test shared")
         self.assertTrue(json.loads(self.get("/api/export/json")))
         token = background.token_path(self.port).read_bytes()
-        self.assert_ok(launch())
+        self.assert_ok(self.launch())
         self.assertEqual(background.token_path(self.port).read_bytes(), token)
 
-        with self.assertRaises(HTTPError) as denied:
-            self.get(background.CONTROL, "POST")
-        self.assertEqual(denied.exception.code, 403)
+        denied = self.get(background.CONTROL, "POST", status=403)
+        self.assertEqual(json.loads(denied), {"detail": "Forbidden"})
         conflict = self.run_launcher(
             "--background", "--no-browser", workspace=self.other
         )
@@ -149,12 +164,21 @@ class DesktopLifecycle(unittest.TestCase):
         self.assertFalse(self.other.exists())
 
         self.stop()
-        self.assert_ok(launch())
+        self.assert_ok(self.launch())
         self.assertNotEqual(background.token_path(self.port).read_bytes(), token)
         self.assertEqual(
             json.loads(self.get("/api/state"))["attempts"], state["attempts"]
         )
         self.assertEqual(self.get(pdf), b"%PDF-test shared")
+
+    def test_cleanup_after_unexpected_http_error(self):
+        self.assert_ok(self.launch())
+        with self.assertRaises(HTTPError) as failed:
+            self.get("/api/does-not-exist")
+        self.assertEqual(failed.exception.code, 404)
+        self.assertTrue(failed.exception.fp.closed)
+        self.assertIn("GET /api/does-not-exist", failed.exception.__notes__[0])
+        # Teardown must stop the owned server and release the workspace lease.
 
     def test_foreign_port_is_left_alone(self):
         with socket.socket() as foreign:
