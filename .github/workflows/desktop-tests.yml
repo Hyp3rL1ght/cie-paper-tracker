@@ -1,0 +1,72 @@
+name: Desktop regression tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-desktop:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            python: '3.13'
+          - os: windows-2025
+            python: '3.14'
+          - os: ubuntu-24.04
+            python: '3.13'
+          - os: macos-15
+            python: '3.14'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: source checkout
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+      - name: Prepare source installation and build frontend
+        working-directory: source checkout
+        run: |
+          python desktop.py setup
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            printf 'TRACKER_TEST_PYTHON=.venv/Scripts/python.exe\n' >> "$GITHUB_ENV"
+          else
+            printf 'TRACKER_TEST_PYTHON=.venv/bin/python\n' >> "$GITHUB_ENV"
+          fi
+      - name: Check frontend and Python style
+        working-directory: source checkout
+        run: |
+          npm test
+          npm run lint
+          "$TRACKER_TEST_PYTHON" -m pip install -r requirements-test.txt ruff==0.17.6
+          "$TRACKER_TEST_PYTHON" -m ruff check backend tests desktop.py desktop_background.py desktop_update.py
+      - name: Real launcher, migration and restart
+        working-directory: source checkout
+        run: '"$TRACKER_TEST_PYTHON" -m unittest discover -s tests -p desktop_lifecycle.py -v'
+      - name: Run Python regression suite
+        working-directory: source checkout
+        if: ${{ !cancelled() && env.TRACKER_TEST_PYTHON != '' }}
+        run: '"$TRACKER_TEST_PYTHON" -m unittest discover -s tests -v'
+      - name: Retain launcher logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.os }}-py${{ matrix.python }}
+          path: source checkout/.desktop/*.log
+          include-hidden-files: true
+          if-no-files-found: ignore

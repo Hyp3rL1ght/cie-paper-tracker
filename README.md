@@ -6,7 +6,7 @@ Track Cambridge International AS and A-level past papers on your own computer. S
 | --- | --- |
 | Linux | Desktop Preview 2 verified in native Firefox, including the four new subjects. |
 | macOS | Preview 1 passed native smoke tests. Preview 2 and the new subjects still need a native check. |
-| Windows | Setup commands are available. Native verification is pending. |
+| Windows | Source setup is available. Native verification is pending. [Verification commands](docs/windows-testing.md) |
 
 Grades are for individual papers. The tracker does not calculate an overall AS or A Level grade. At least one February/March 2026 paper failed automatic threshold extraction during Mac testing. Other sessions worked, and the cause is still unknown. [Preview 2 release notes](docs/desktop-preview-2.md)
 
