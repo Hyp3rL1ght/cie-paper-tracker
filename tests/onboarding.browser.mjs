@@ -215,11 +215,15 @@ try {
   await dialog.waitFor({ state: "hidden" });
   assert(await reopen.evaluate(el => el === document.activeElement));
   await reopen.click();
-  await dialog.getByRole("button", { name: "Biology 9700" }).click();
-  await dialog.getByRole("button", { name: "Chemistry 9701" }).click();
+  const subjectsWithPracticals = { "9702": "Physics", "9701": "Chemistry", "9700": "Biology" };
+  for (const [code, name] of Object.entries(subjectsWithPracticals)) {
+    await dialog.getByRole("button", { name: `${name} ${code}`, exact: true }).click();
+  }
   await dialog.getByRole("button", { name: "Continue" }).click();
-  await dialog.getByLabel("Examination year").selectOption("2027");
-  await dialog.getByRole("button", { name: "Next subject" }).click();
+  for (const year of ["2027", "2027"]) {
+    await dialog.getByLabel("Examination year").selectOption(year);
+    await dialog.getByRole("button", { name: "Next subject" }).click();
+  }
   await dialog.getByLabel("Examination year").selectOption("2028");
   await dialog.getByRole("button", { name: "Review setup" }).click();
 
@@ -244,7 +248,7 @@ try {
   const state = async () => (await page.request.get(url + "/api/state")).json();
   const setup = await state();
   assert.equal(setup._onboarding.status, "completed");
-  assert.deepEqual(new Set(setup.subjects.map(subject => subject.code)), new Set(["9700", "9701"]));
+  assert.deepEqual(new Set(setup.subjects.map(subject => subject.code)), new Set(Object.keys(subjectsWithPracticals)));
   assert.equal(setup.components.some(component => component.name === "3"), false);
   assert(setup.topics.length && setup.components.length);
   assert.deepEqual(setup.papers, []);
@@ -259,19 +263,56 @@ try {
   assert.match(await page.getByRole("link", { name: "Cambridge syllabus, version 2" }).getAttribute("href"), /664563-2025-2027/);
 
   await page.getByRole("button", { name: /^Components & variants/ }).click();
-  const enable = page.getByRole("button", { name: "Enable Biology Paper 3" });
-  const disable = page.getByRole("button", { name: "Disable Biology Paper 3" });
-  await enable.click();
-  await disable.waitFor();
-  assert((await state()).components.some(component => component.name === "3" && component.variant === "3"));
-  await disable.click();
-  await enable.waitFor();
-  assert((await state()).components.some(component => component.name === "3" && component.variant === "3"));
+  await page.getByText("Disabled Paper 3 presets are excluded from the Add Paper selector. Existing papers and attempts remain available.").waitFor();
+  const practicalButton = (action, name) => page.getByRole("button", { name: `${action} ${name} Paper 3` });
+  const practicalRow = label => page.locator(".listRow").filter({
+    has: page.getByRole("button", { name: `Edit ${label}`, exact: true }),
+  });
+  const rowColor = row => row.locator(":scope > span").evaluate(el => getComputedStyle(el).color);
+
+  for (const name of Object.values(subjectsWithPracticals)) {
+    await practicalButton("Enable", name).click();
+    await practicalButton("Disable", name).waitFor();
+  }
+  const enabledState = await state();
+  for (const subject of enabledState.subjects) {
+    const enable = practicalButton("Enable", subject.name);
+    const disable = practicalButton("Disable", subject.name);
+    const variants = enabledState.components.filter(row => row.subject === subject.id && row.name === "3");
+    assert(variants.some(row => row.variant === "3"));
+    const practical = practicalRow(`${subject.name} · 33 · AS`);
+    const written = practicalRow(`${subject.name} · 12 · AS`);
+    const badge = practical.getByText("Disabled", { exact: true });
+    const activeColor = await rowColor(practical);
+    assert.equal(activeColor, await rowColor(written));
+    assert.equal(await badge.count(), 0);
+
+    await disable.click();
+    await badge.waitFor();
+    await enable.waitFor();
+    assert.notEqual(await rowColor(practical), activeColor);
+    assert.equal(await rowColor(written), activeColor);
+    assert.equal(await written.getByText("Disabled", { exact: true }).count(), 0);
+    for (const variant of variants) {
+      await practicalRow(`${subject.name} · 3${variant.variant} · AS`)
+        .getByText("Disabled", { exact: true }).waitFor();
+    }
+
+    await enable.click();
+    await badge.waitFor({ state: "hidden" });
+    await disable.waitFor();
+    assert.equal(await rowColor(practical), activeColor);
+    await disable.click();
+    await badge.waitFor();
+    await enable.waitFor();
+  }
+  assert.deepEqual((await state()).components, enabledState.components);
 
   await page.getByRole("button", { name: "Papers", exact: true }).click();
   await page.getByRole("button", { name: "Add paper", exact: true }).click();
   const component = dialog.getByLabel("Subject and component");
-  assert.equal((await component.locator("option").allTextContents()).some(label => /Biology · 3[1-8]/.test(label)), false);
+  assert.equal((await component.locator("option").allTextContents())
+    .some(label => /(?:Physics|Chemistry|Biology) · 3[1-8]/.test(label)), false);
   await component.selectOption({ label: "Biology · 12 · AS" });
   await dialog.getByLabel("Exam year").fill("2025");
   await dialog.getByLabel("Session").selectOption("Oct/Nov");
@@ -290,7 +331,7 @@ try {
   assert.deepEqual(await state(), before);
   assert.equal(await dialog.count(), 0);
   await page.getByRole("cell", { name: "70% · N/A" }).waitFor();
-  console.log("Onboarding layouts, calendar rollover, science setup, Settings, failure/retry, skip, marking and restart persistence passed.");
+  console.log("Onboarding layouts, calendar rollover, all three practical row states, failure/retry, skip, marking and restart persistence passed.");
 } finally {
   await browser?.close();
   await stopServer();

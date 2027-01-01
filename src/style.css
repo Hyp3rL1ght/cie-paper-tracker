@@ -779,6 +779,19 @@ th {
   display: block;
   margin-top: 3px;
 }
+.disabledComponent {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted);
+}
+.disabledComponentBadge {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
 .expanded {
   border-top: 1px solid var(--line);
   padding: 14px 0 2px;

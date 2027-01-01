@@ -42,6 +42,10 @@ const singular = {
   thresholds: "threshold set",
   papers: "paper",
 };
+function isDisabledPractical(d: DB, component: DB["components"][number]) {
+  return component.name === "3" && d._practicalTracking?.[component.subject] === false;
+}
+
 export function describe(d: DB, k: Table, r: Entity): string {
   switch (k) {
     case "papers":
@@ -114,9 +118,7 @@ export function Editor({
     .filter(([code]) => !d.subjects.some(subject => subject.code === code))
     .sort(([, a], [, b]) => a.localeCompare(b));
   const stale = local && item && local.changed(item,d[k].find(x=>x.id===item.id));
-  const paperComponents = item ? d.components : d.components.filter(component =>
-    component.name !== "3" || d._practicalTracking?.[component.subject] !== false
-  );
+  const paperComponents = item ? d.components : d.components.filter(component => !isDisabledPractical(d, component));
   const prev: Record<string, unknown> = Object.fromEntries(
       Object.entries(item || defaults || {}),
     ),
@@ -636,31 +638,38 @@ export function Settings({
                 <>
                   {k === "thresholds" && <AutomaticThresholdSetting />}
                   {k === "components" && syllabus && d._onboarding && practicalSubjects.length > 0 && <>
-                    <p className="sub">Disabling Paper 3 hides its presets for new papers. Existing papers and attempts remain available.</p>
+                    <p className="sub">Disabled Paper 3 presets are excluded from the Add Paper selector. Existing papers and attempts remain available.</p>
                     {practicalSubjects.map(row => <PracticalTracking
                       key={row.id} subject={row} enabled={!!d._practicalTracking?.[row.id]}
                       epoch={d._onboarding!.epoch} service={syllabus} />)}
                   </>}
-                  {(k === "topics" ? currentTopics : d[k]).map((r) => (
-                    <div className="listRow" key={r.id}>
-                      <span>{describe(d, k, r)}</span>
+                  {(k === "topics" ? currentTopics : d[k]).map((r) => {
+                    const label = describe(d, k, r);
+                    const disabled = k === "components" && "variant" in r && isDisabledPractical(d, r);
+                    return <div className="listRow" key={r.id}>
+                      {disabled ? (
+                        <span className="disabledComponent">
+                          <span>{label}</span>
+                          <span className="disabledComponentBadge">Disabled</span>
+                        </span>
+                      ) : <span>{label}</span>}
                       <div className="actions">
                         {k === "subjects" && syllabus && <button onClick={() => setSetupSubject(r.id)}>Set up syllabus</button>}
                         <button
-                          aria-label={"Edit " + describe(d, k, r)}
+                          aria-label={"Edit " + label}
                           onClick={() => E({ k, item: r })}
                         >
                           <Pencil size={15} />
                         </button>
                         <button
-                          aria-label={"Delete " + describe(d, k, r)}
+                          aria-label={"Delete " + label}
                           onClick={() => void remove(k, r).catch(() => {})}
                         >
                           <Trash2 size={15} />
                         </button>
                       </div>
-                    </div>
-                  ))}
+                    </div>;
+                  })}
                   {k === "subjects" && syllabus && subject && (
                     <SyllabusSetup key={subject.id} subject={subject} service={syllabus} close={() => setSetupSubject(undefined)} />
                   )}
