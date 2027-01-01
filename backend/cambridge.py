@@ -22,6 +22,28 @@ MONTHS = {"Feb/Mar": "March", "May/Jun": "June", "Oct/Nov": "November"}
 PDF_LIMIT = 8 * 1024 * 1024
 
 
+COMPONENT_IDENTITY = re.compile(
+    r"^[ \t]*(?:grade\s+thresholds\s+taken\s+f\s*or|component\s+grade\s+thresholds\s+for)"
+    r"\s+syllabus\s+([0-9]{4})\s*\([^)]+\)\s+in\s+the\s+"
+    r"((?:March|June|November)\s+[0-9]{4})\s+(?:examination|exam\s+series)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+GRADE_COLUMNS = r"A[ \t]+B[ \t]+C[ \t]+D[ \t]+E"
+# Match the raw column labels together. Poppler places the last line of the
+# maximum-mark label below the grade letters in both published templates.
+RAW_COMPONENT_HEADER = re.compile(
+    r"^[ \t]*minimum\s+raw\s+mark\s+required\s+for\s+grade:?"
+    r"\s+maximum\s+raw"
+    rf"(?:\s+mark\s+{GRADE_COLUMNS}\s+available"
+    rf"|\s+mark(?:\s+available)?\s+{GRADE_COLUMNS}"
+    rf"|\s+component\s+{GRADE_COLUMNS}\s+mark)[ \t]*\r?$",
+    re.IGNORECASE | re.MULTILINE,
+)
+COMPONENT_ROW = re.compile(
+    r"[ \t]*Component[ \t]+([0-9]{2})(?=[ \t]|$)[ \t]*(.*)", re.IGNORECASE
+)
+
+
 @dataclass(frozen=True)
 class PaperIdentity:
     syllabus: str
@@ -117,55 +139,30 @@ def find_pdf(html, identity):
 
 
 def parse_component(text, identity):
-    # Cambridge separates raw component rows from the weighted option table.
-    title = re.compile(
-        # Some official PDFs extract “for” as “f or” in this heading.
-        rf"grade thresholds taken f\s?or syllabus\s+{identity.syllabus}\s*"
-        rf"\([^)]+\)\s+in the\s+{identity.series}\s+examination\b",
-        re.IGNORECASE,
-    )
-    if not title.search(re.sub(r"\s+", " ", text)):
+    pages = text.split("\f")
+    identities = {
+        (match[1], " ".join(match[2].lower().split()))
+        for page in pages
+        for match in COMPONENT_IDENTITY.finditer(page)
+    }
+    if identities != {(identity.syllabus, identity.series.lower())}:
         raise LookupIssue(
             "review", "The PDF’s syllabus and examination series could not be verified."
         )
 
     rows = []
-    for number, page in enumerate(text.split("\f"), 1):
-        raw_section = re.split(
-            r"overall thresholds|mark after\s+weighting|combination of\s+components",
-            page,
-            maxsplit=1,
-            flags=re.IGNORECASE,
-        )[0]
-        header = re.search(
-            r"\bA[ \t]+B[ \t]+C[ \t]+D[ \t]+E[ \t]*$", raw_section, re.MULTILINE
-        )
-        if not header or not re.search(
-            r"minimum raw mark required for grade",
-            raw_section[: header.end()],
-            re.IGNORECASE,
-        ):
-            continue
-        data = raw_section[header.end() :]
-        # The maximum heading may be stacked across three lines.
-        maximum_heading = r"maximum\s+raw\s+mark(?:[^\S\n]+.*)?\s+available"
-        if not re.search(
-            maximum_heading,
-            raw_section[: header.end()] + data.split("Component", 1)[0],
-            re.IGNORECASE,
-        ):
-            continue
-        started = False
-        for line in data.splitlines():
-            match = re.fullmatch(
-                r"\s*Component[ \t]+([0-9]{2})[ \t]+(.*)", line, re.IGNORECASE
-            )
-            if match:
-                started = True
+    for number, page in enumerate(pages, 1):
+        for header in RAW_COMPONENT_HEADER.finditer(page):
+            # Only the contiguous block under the raw header is a component
+            # table. Weighted options can appear anywhere else in the PDF.
+            for line in page[header.end() :].splitlines():
+                if not line.strip():
+                    continue
+                match = COMPONENT_ROW.fullmatch(line)
+                if not match:
+                    break
                 if match[1] == identity.code:
                     rows.append((number, match[2].split()))
-            elif line.strip() and started:
-                break
 
     if not rows:
         raise LookupIssue(

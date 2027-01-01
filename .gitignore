@@ -64,6 +64,7 @@ cie-tracker*.json
 cie-tracker*.csv
 pre-restore-*.json
 *.pdf
+!tests/fixtures/cambridge/*.pdf
 test-results/
 playwright-report/
 .ruff_cache/

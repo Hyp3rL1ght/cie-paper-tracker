@@ -1,5 +1,7 @@
+import shutil
 import unittest
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import patch
 
 from backend import cambridge
@@ -100,6 +102,108 @@ class CambridgeTest(unittest.TestCase):
                     cambridge.parse_component(text, identity),
                     (cells[0], dict(zip("ABCDE", cells[1:])), 1),
                 )
+
+    @unittest.skipUnless(shutil.which("pdftotext"), "Poppler required for PDF fixtures")
+    def test_reference_pdf_layouts(self):
+        fixtures = Path(__file__).with_name("fixtures") / "cambridge"
+        for name, original, year, session, code, expected in (
+            (
+                "march-2026-9702",
+                "758533-physics",
+                2026,
+                "Feb/Mar",
+                "33",
+                [40, 32, 30, 27, 24, 21],
+            ),
+            (
+                "march-2026-9702",
+                "758533-physics",
+                2026,
+                "Feb/Mar",
+                "42",
+                [100, 63, 55, 45, 34, 23],
+            ),
+            (
+                "march-2026-9709",
+                "758531-mathematics",
+                2026,
+                "Feb/Mar",
+                "62",
+                [50, 44, 39, 32, 26, 20],
+            ),
+            (
+                "november-2025-9231",
+                "749711-further-mathematics-a-level",
+                2025,
+                "Oct/Nov",
+                "12",
+                [75, 45, 36, 30, 24, 18],
+            ),
+        ):
+            month, _, syllabus = name.split("-")
+            identity = cambridge.PaperIdentity(syllabus, year, session, *code)
+            source = (
+                cambridge.ORIGIN
+                + f"/Images/{original}-{syllabus}-{month}-{year}-grade-threshold-table.pdf"
+            )
+            pdf = (fixtures / (name + ".pdf")).read_bytes()
+            with (
+                self.subTest(name=name, code=code),
+                patch.object(
+                    cambridge,
+                    "download",
+                    side_effect=[f'<a href="{source}">Thresholds</a>'.encode(), pdf],
+                ) as download,
+            ):
+                self.assertEqual(
+                    cambridge.retrieve(identity),
+                    {
+                        "source": source,
+                        "provenance": f"Cambridge official PDF · page 1 · Component {code}",
+                        "maximum": expected[0],
+                        "bounds": dict(zip("ABCDE", expected[1:], strict=True)),
+                        "verified": True,
+                    },
+                )
+                self.assertEqual(download.call_args_list[0].args[0], identity.index_url)
+
+    def test_revised_identity_and_raw_table_are_required(self):
+        identity = cambridge.PaperIdentity("9702", 2026, "Feb/Mar", "1", "2")
+        title = "Component grade thresholds for syllabus 9702 (Physics) in the March 2026 exam series."
+        qualification = (
+            "Syllabus grade thresholds for syllabus 9702 (Physics) in the March 2026 exam series.\n"
+            "AS Level only\nStaged Assessment\nLinear Assessment\n"
+            "Combination of components  Maximum weighted mark  A  B  C  D  E\n"
+            "Component 12  260  200  190  180  170  160\n"
+        )
+        table = (
+            "Minimum raw mark required for grade:\nMaximum raw\nComponent    A B C D E\nmark\n"
+            "Component 12  40  31 28 24 21 18\n"
+        )
+        # A qualification page preceding the component table is ignored.
+        self.assertEqual(
+            cambridge.parse_component(
+                qualification + "\f" + title + "\n" + table, identity
+            ),
+            (40, dict(zip("ABCDE", [31, 28, 24, 21, 18], strict=True)), 2),
+        )
+        for text in (
+            title + "\n" + qualification,
+            qualification + "\n" + table,
+            title.replace("9702", "9701") + "\n" + table,
+            title.replace("March", "June") + "\n" + table,
+            title + "\n" + table + "\f" + title.replace("9702", "9701"),
+            title + "\n" + table + "\nComponent 12  40  30 29 25 23 20\n",
+            title + "\n" + table + "\f" + table,
+            title + "\n" + table.replace("A B C D E", "A C B D E"),
+            title + "\n" + table.replace("Component 12", "Component 13"),
+        ):
+            with (
+                self.subTest(text=text),
+                self.assertRaises(cambridge.LookupIssue) as error,
+            ):
+                cambridge.parse_component(text, identity)
+            self.assertEqual(error.exception.status, "review")
 
     def test_pdf_extraction_errors_preserve_official_review_link(self):
         with (
