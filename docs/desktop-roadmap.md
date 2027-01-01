@@ -3,7 +3,7 @@
 The default branch, `public/desktop`, starts at `bc242ec`, the host-verified Android Stage 8.3 checkpoint. The browser build uses the existing HTTP API. Pairing is opt-in and the incremental exchange listener requires explicit Stage 8 configuration and an isolated workspace. Keep the SQLite migrations, journal and shared data contracts compatible where practical. Android feature parity is outside the desktop roadmap.
 
 1. **Docker-free desktop operation.** Add native startup, automated project dependency setup and a GitHub clone-and-run workflow. Keep Docker optional.
-2. **Desktop distribution.** Prioritise Windows, then macOS and Linux, with minimal installation steps.
+2. **Desktop distribution.** Prioritise Windows, then macOS and Linux, with minimal installation steps. [Approved Windows roadmap](windows-roadmap.md)
 3. **Automatic topic population.** Use a versioned syllabus catalogue to populate topics by subject in official syllabus order.
 4. **Error Log.** Compile lost marks and multiline question notes in syllabus order. Support optional error classification and offline PDF and Markdown exports.
 5. **Classmate beta.** Gather feedback from classmates using the desktop build.
