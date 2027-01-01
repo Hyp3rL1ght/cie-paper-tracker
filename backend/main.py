@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import (
+    appearance,
     cambridge,
     domain,
     journal,
@@ -25,6 +26,7 @@ from . import (
     store,
     syllabus,
     transfer,
+    workspace,
 )
 from .models import MODELS
 
@@ -142,7 +144,51 @@ def state_with_versions():
                 if subject["code"] in syllabus.OPTIONAL_PRACTICAL
             },
             _onboarding={"status": onboarding.status(db), "epoch": epoch},
+            _workspace=workspace.details(db, store.ROOT, epoch),
         )
+
+
+@app.get("/appearance.js")
+def preload_appearance():
+    return Response(
+        f"document.documentElement.dataset.appearance = {json.dumps(appearance.read())};",
+        media_type="text/javascript",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+class AppearancePreference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: appearance.Mode
+
+
+@app.put("/api/appearance")
+def set_appearance(request: AppearancePreference):
+    try:
+        appearance.save(request.mode)
+    except OSError as error:
+        raise HTTPException(
+            503, "Unable to save the desktop appearance preference."
+        ) from error
+    return {"mode": request.mode}
+
+
+class WorkspaceName(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    epoch: UUID
+    name: str | None = Field(max_length=80)
+
+
+@app.put("/api/workspace/name")
+def rename_workspace(request: WorkspaceName):
+    with store.database() as db:
+        _, epoch = journal.scope(db)
+        if str(request.epoch) != epoch:
+            raise HTTPException(
+                409, "The workspace changed. Reload Settings and try again."
+            )
+        workspace.save_name(db, request.name)
+        return workspace.details(db, store.ROOT, epoch)
 
 
 def record_version(epoch, revision):

@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import type { OnboardingService, SetupCatalogue, SetupStage } from "./repository";
 import { carryForwardPapers, eligibleYears, papersFor, setupSelection, stageLabels, type SubjectDraft } from "./onboardingChoices";
+import { AppearanceChoices } from "./Appearance";
 import "./onboarding.css";
 
 const subjectIcons = new Map<string, typeof Pi>([
@@ -15,6 +16,7 @@ const subjectIcons = new Map<string, typeof Pi>([
 ]);
 const visualOrder = [...subjectIcons.keys()];
 const phases = [
+  ["Appearance", "Choose how it looks"],
   ["Subjects", "Choose what you study"],
   ["Configure", "Set exam details"],
   ["Finish", "Set up your workspace"],
@@ -164,9 +166,9 @@ export function Onboarding({ service, epoch, close }: {
   function review() {
     const incomplete = chosen.find(code => !configured.some(subject => subject.code === code));
     if (incomplete) {
-      visit(1, incomplete);
+      visit(2, incomplete);
       setError("Complete the examination details for this subject before reviewing setup.");
-    } else visit(2);
+    } else visit(3);
   }
 
   function dismiss(completed = false) {
@@ -197,7 +199,7 @@ export function Onboarding({ service, epoch, close }: {
     }
   }
 
-  const title = phase === 0 ? "Choose your subjects" : phase === 1 ? current?.name : "Review your setup";
+  const title = phase === 0 ? "Make it yours" : phase === 1 ? "Choose your subjects" : phase === 2 ? current?.name : "Review your setup";
   return <dialog className="setupDialog" ref={dialog} aria-labelledby="setup-title" onCancel={event => {
     event.preventDefault();
     if (!submitting.current) dismiss();
@@ -205,14 +207,19 @@ export function Onboarding({ service, epoch, close }: {
     <div className="setupLayout">
       <div className="setupMain">
         <div className="setupHeading">
-          <span className="setupStep">Step {phase + 1} of 3</span>
+          <span className="setupStep">Step {phase + 1} of {phases.length}</span>
           <h2 ref={heading} id="setup-title" tabIndex={-1}>{title}</h2>
-          <p>{phase === 0 ? "Welcome to CIE Tracker. Select the Cambridge subjects you’re studying."
-            : phase === 1 ? `${active} · Cambridge International`
+          <p>{phase === 0 ? "Welcome to CIE Tracker. Choose how your workspace looks."
+            : phase === 1 ? "Select the Cambridge subjects you’re studying."
+            : phase === 2 ? `${active} · Cambridge International`
             : "Confirm your exam details before setting up your workspace."}</p>
         </div>
         <div className="setupScroll" ref={scroll}>
-          {phase === 0 && <>
+          {phase === 0 && <div>
+            <AppearanceChoices disabled={!!busy} />
+            <p className="appearanceNote">You can change this later in Settings → Appearance.</p>
+          </div>}
+          {phase === 1 && <>
             {!catalogue && !loadError && <p role="status">Loading the bundled subject catalogue…</p>}
             {loadError && <div className="setupFailure">
               <p role="alert">{loadError}</p>
@@ -232,12 +239,12 @@ export function Onboarding({ service, epoch, close }: {
               })}
             </div>}
           </>}
-          {phase === 1 && current && <ConfigureSubject subject={current} draft={drafts[active] ?? initialDraft}
+          {phase === 2 && current && <ConfigureSubject subject={current} draft={drafts[active] ?? initialDraft}
             busy={!!busy} minimumYear={minimumYear} update={draft => {
               setError("");
               setDrafts(previous => ({ ...previous, [active]: draft }));
             }} />}
-          {phase === 2 && <div className="setupReview">
+          {phase === 3 && <div className="setupReview">
             {configured.length !== chosen.length && <p role="alert">
               Some examination years are no longer available. Go back and update your choices.
             </p>}
@@ -272,26 +279,29 @@ export function Onboarding({ service, epoch, close }: {
           {error && <p className="setupFailure" role="alert">{error}</p>}
           {busy && <p role="status">{busy === "finish" ? "Setting up your workspace…" : "Saving your preference…"}</p>}
           <div className="setupActions">
-            {phase === 0 ? <>
-              <span className="setupCount" aria-live="polite">{chosen.length} {chosen.length === 1 ? "subject" : "subjects"} selected</span>
-              <button disabled={!!busy} onClick={() => void submit("skip")}>Skip setup</button>
-              <button className="primary" disabled={!chosen.length || !!busy} onClick={() => visit(1, chosen.includes(active) ? active : chosen[0])}>
+            {phase > 0 && <button className="setupBack" disabled={!!busy} onClick={() => {
+              if (phase === 3) visit(2, chosen.at(-1));
+              else if (phase === 2 && selectedIndex > 0) visit(2, chosen[selectedIndex - 1]);
+              else visit(phase - 1);
+            }}><ArrowLeft /> Back</button>}
+            {phase < 2 && <button disabled={!!busy} onClick={() => void submit("skip")}>Skip setup</button>}
+            {phase === 1 && <span className="setupCount" aria-live="polite">
+              {chosen.length} {chosen.length === 1 ? "subject" : "subjects"} selected
+            </span>}
+            {phase < 2 ? (
+              <button className="primary" disabled={!!busy || (phase === 1 && !chosen.length)}
+                onClick={() => phase === 0 ? visit(1) : visit(2, chosen.includes(active) ? active : chosen[0])}>
                 Continue <ArrowRight />
               </button>
-            </> : <>
-              <button className="setupBack" disabled={!!busy} onClick={() => {
-                if (phase === 2) visit(1, chosen.at(-1));
-                else if (selectedIndex > 0) visit(1, chosen[selectedIndex - 1]);
-                else visit(0);
-              }}><ArrowLeft /> Back</button>
-              {phase === 1 ?
-                <button className="primary" disabled={!ready} onClick={() => nextSubject ? visit(1, nextSubject) : review()}>
-                  {nextSubject ? "Next subject" : "Review setup"} <ArrowRight />
-                </button> :
+            ) : phase === 2 ? (
+              <button className="primary" disabled={!ready} onClick={() => nextSubject ? visit(2, nextSubject) : review()}>
+                {nextSubject ? "Next subject" : "Review setup"} <ArrowRight />
+              </button>
+            ) : (
                 <button className="primary" disabled={!!busy || configured.length !== chosen.length} onClick={() => void submit("finish")}>
                   {busy === "finish" ? "Finishing…" : "Finish setup"} <Check />
-                </button>}
-            </>}
+                </button>
+            )}
           </div>
         </div>
       </div>
@@ -302,13 +312,13 @@ export function Onboarding({ service, epoch, close }: {
             <div className="setupPhaseDetail">
               <b>{name}</b><small>{description}</small>
               {index !== phase && <span className="sr-only">{index < phase ? "Completed" : "Pending"}</span>}
-              {index === 1 && phase === 1 && <>
+              {index === 2 && phase === 2 && <>
                 <ul className="setupSubjectProgress">
                   {chosen.map(code => {
                     const complete = configured.some(subject => subject.code === code);
                     const state = active === code ? "Current" : complete ? "Completed" : "Pending";
                     return <li key={code}>
-                      <button disabled={!!busy} onClick={() => visit(1, code)} aria-current={active === code ? "true" : undefined}
+                      <button disabled={!!busy} onClick={() => visit(2, code)} aria-current={active === code ? "true" : undefined}
                         aria-label={`${catalogue![code].name} · ${state}`}>
                         {complete ? <Check size={13} /> : <Circle size={13} />}
                         <span>{catalogue![code].name}</span><small>{code}</small>

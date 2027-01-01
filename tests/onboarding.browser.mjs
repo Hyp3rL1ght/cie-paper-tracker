@@ -1,21 +1,33 @@
 // Run after npm run build. Set PLAYWRIGHT_MODULE to an installed Playwright package.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
-const workspace = await mkdtemp(join(tmpdir(), "cie-onboarding-browser-"));
+const testRoot = await mkdtemp(join(tmpdir(), "cie-onboarding-browser-"));
+const workspace = join(testRoot, "as-level-workspace");
+const viewports = [
+  ["desktop", { width: 1536, height: 960 }],
+  ["laptop", { width: 1024, height: 600 }],
+  ["narrow", { width: 390, height: 700 }],
+];
+const buildRoot = process.env.TRACKER_BUILD_ROOT;
+const python = resolve(process.env.TRACKER_PYTHON || ".venv/bin/python");
 const screenshotDir = process.env.ONBOARDING_SCREENSHOTS;
 let server;
 let browser;
 
-async function startServer() {
-  server = spawn(process.env.TRACKER_PYTHON || ".venv/bin/python",
+async function startServer(data = workspace) {
+  server = spawn(python,
     ["-m", "uvicorn", "backend.main:app", "--host", "127.0.0.1", "--port", "0"], {
-      env: { ...process.env, TRACKER_DATA: workspace },
+      cwd: buildRoot || process.cwd(),
+      env: { ...process.env, TRACKER_DATA: data,
+        TRACKER_APPEARANCE_FILE: join(testRoot, "app-config", "appearance"),
+        PYTHONPATH: [process.cwd(), process.env.PYTHONPATH].filter(Boolean).join(delimiter) },
       stdio: ["ignore", "ignore", "pipe"],
     });
   return new Promise((resolve, reject) => {
@@ -59,25 +71,58 @@ async function phaseBounds(page) {
   return { dialog, rail };
 }
 
+async function chooseAppearance(page, scope, name) {
+  const radio = scope.getByRole("radio", { name, exact: true });
+  if (await radio.isChecked()) return;
+  const saved = page.waitForResponse(response => response.url().endsWith("/api/appearance"));
+  await scope.locator(".appearanceCard").filter({ has: page.getByRole("radio", { name, exact: true }) }).click();
+  assert(await radio.isChecked());
+  assert((await saved).ok());
+}
+
+const continueSetup = dialog => dialog.getByRole("button", { name: "Continue", exact: true }).click();
+const waitForPage = (page, name) => page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
+const tab = (page, name) => page.getByRole("tab", { name, exact: true });
+const noPageOverflow = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
 try {
   let url = await startServer();
   browser = await chromium.launch();
-  for (const [name, viewport] of [
-    ["desktop", { width: 1536, height: 960 }],
-    ["laptop", { width: 1024, height: 600 }],
-    ["narrow", { width: 390, height: 700 }],
-  ]) {
-    const page = await browser.newPage({ viewport, colorScheme: name === "laptop" ? "light" : "dark" });
+  for (const [name, viewport] of viewports) {
+    const page = await browser.newPage({ viewport, colorScheme: "light" });
     page.setDefaultTimeout(5000);
     await page.clock.setFixedTime(new Date(2027, 5, 1));
     await page.goto(url);
     const dialog = page.getByRole("dialog");
+    await dialog.getByRole("heading", { name: "Make it yours" }).waitFor();
+    assert.equal(await dialog.getByText("Step 1 of 4").count(), 1);
+    assert(await dialog.getByRole("radio", { name: "Dark" }).isChecked());
+    const appearanceBounds = await phaseBounds(page);
+    if (name === "desktop") await screenshot(page, "onboarding-appearance-dark");
+    const dark = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
+    await chooseAppearance(page, dialog, "Light");
+    const light = await dialog.evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.notEqual(light, dark);
+    const brightDashboard = await page.locator("html").evaluate(el => getComputedStyle(el).backgroundColor);
+    if (name === "desktop") await screenshot(page, "onboarding-appearance-light");
+    await continueSetup(dialog);
+    assert.deepEqual(await phaseBounds(page), appearanceBounds);
+    await dialog.getByRole("button", { name: "Back", exact: true }).click();
+    assert(await dialog.getByRole("radio", { name: "Light" }).isChecked());
+    await chooseAppearance(page, dialog, "System");
+    assert.equal(await dialog.evaluate(el => getComputedStyle(el).backgroundColor), light);
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForFunction(color => getComputedStyle(document.querySelector("dialog")).backgroundColor === color, dark);
+    assert.notEqual(await page.locator("html").evaluate(el => getComputedStyle(el).backgroundColor), brightDashboard);
+    await chooseAppearance(page, dialog, "Dark");
+    await continueSetup(dialog);
     const subjects = dialog.locator("button[aria-pressed]");
     const next = dialog.getByRole("button", { name: "Continue" });
     await subjects.first().waitFor();
     assert.equal(await subjects.count(), 9);
     assert(await next.isDisabled());
     assert.equal(await dialog.evaluate(el => getComputedStyle(el).colorScheme), "dark");
+    await dialog.getByRole("heading", { name: "Choose your subjects" }).focus();
     await page.keyboard.press("Tab");
     assert(await subjects.first().evaluate(el => el === document.activeElement && el.matches(":focus-visible")));
     await page.keyboard.press("Space");
@@ -138,6 +183,7 @@ try {
   await science.clock.install({ time: new Date("2027-12-31T23:58:00+05:30") });
   await science.goto(url);
   const wizard = science.getByRole("dialog");
+  await continueSetup(wizard);
   for (const subject of ["Physics 9702", "Chemistry 9701", "Biology 9700"]) {
     await wizard.getByRole("button", { name: subject, exact: true }).click();
   }
@@ -186,6 +232,7 @@ try {
   assert.equal(await scienceYear.inputValue(), "");
   await science.clock.setFixedTime(new Date("2031-01-01T00:30:00+05:30"));
   await science.reload();
+  await continueSetup(wizard);
   const exhausted = wizard.getByRole("button", { name: /Chemistry.*No bundled years from 2031/ });
   await exhausted.waitFor();
   assert(await exhausted.isDisabled());
@@ -198,6 +245,7 @@ try {
   await page.route("**/api/onboarding", route => route.fulfill({ status: 503, json: { detail: "Test catalogue unavailable" } }));
   await page.goto(url);
   const dialog = page.getByRole("dialog");
+  await continueSetup(dialog);
   await dialog.getByRole("alert").getByText("Test catalogue unavailable").waitFor();
   await page.unroute("**/api/onboarding");
   await dialog.getByRole("button", { name: "Retry loading subjects" }).click();
@@ -209,12 +257,14 @@ try {
   await page.getByRole("button", { name: "Start subject setup" }).waitFor();
   assert.equal(await dialog.count(), 0);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await tab(page, "Subjects").click();
   const reopen = page.getByRole("button", { name: "Start subject setup" });
   await reopen.click();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   assert(await reopen.evaluate(el => el === document.activeElement));
   await reopen.click();
+  await continueSetup(dialog);
   const subjectsWithPracticals = { "9702": "Physics", "9701": "Chemistry", "9700": "Biology" };
   for (const [code, name] of Object.entries(subjectsWithPracticals)) {
     await dialog.getByRole("button", { name: `${name} ${code}`, exact: true }).click();
@@ -255,14 +305,14 @@ try {
   assert.deepEqual(setup.attempts, []);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: /^Subjects/ }).click();
+  await tab(page, "Subjects").click();
   await page.locator(".listRow").filter({ hasText: "9701 · Chemistry" })
     .getByRole("button", { name: "Set up syllabus" }).click();
   await page.getByLabel("Examination year").selectOption("2027");
   await page.getByRole("link", { name: "Cambridge syllabus, version 2" }).waitFor();
   assert.match(await page.getByRole("link", { name: "Cambridge syllabus, version 2" }).getAttribute("href"), /664563-2025-2027/);
 
-  await page.getByRole("button", { name: /^Components & variants/ }).click();
+  await tab(page, "Components & variants").click();
   await page.getByText("Disabled Paper 3 presets are excluded from the Add Paper selector. Existing papers and attempts remain available.").waitFor();
   const practicalButton = (action, name) => page.getByRole("button", { name: `${action} ${name} Paper 3` });
   const practicalRow = label => page.locator(".listRow").filter({
@@ -308,6 +358,20 @@ try {
   }
   assert.deepEqual((await state()).components, enabledState.components);
 
+  await tab(page, "Workspace").click();
+  const displayName = page.getByLabel("Display name");
+  assert.equal(await displayName.getAttribute("placeholder"), "as-level-workspace");
+  await displayName.fill("AS Level 2027");
+  await tab(page, "Backup & data transfer").click();
+  await page.getByRole("link", { name: "Full backup" }).waitFor();
+  await tab(page, "Workspace").click();
+  assert.equal(await displayName.inputValue(), "AS Level 2027");
+  assert.equal((await state())._workspace.name, "as-level-workspace");
+  await page.getByRole("button", { name: "Save name" }).click();
+  await page.locator(".localIdentity strong").getByText("AS Level 2027").waitFor();
+  assert.equal((await state())._workspace.directory, workspace);
+  await screenshot(page, "sidebar-custom-workspace");
+
   await page.getByRole("button", { name: "Papers", exact: true }).click();
   await page.getByRole("button", { name: "Add paper", exact: true }).click();
   const component = dialog.getByLabel("Subject and component");
@@ -331,9 +395,112 @@ try {
   assert.deepEqual(await state(), before);
   assert.equal(await dialog.count(), 0);
   await page.getByRole("cell", { name: "70% · N/A" }).waitFor();
-  console.log("Onboarding layouts, calendar rollover, all three practical row states, failure/retry, skip, marking and restart persistence passed.");
+  const detailed = {
+    ...before.attempts[0],
+    mode: "Detailed",
+    rows: [{ label: "1", earned: 28, maximum: 40, note: "Check $x^2$ again.",
+      topic: before.topics.find(topic => topic.subject === before.subjects.find(s => s.code === "9700").id).id }],
+    _previous: before.attempts[0],
+  };
+  const update = await page.request.put(url + "/api/records/attempts/" + detailed.id,
+    { headers: { "X-Tracker": "local" }, data: detailed });
+  assert(update.ok(), await update.text());
+  for (const [day, earned] of [["2027-04-04", 24], ["2027-04-25", 32], ["2027-05-20", 35]]) {
+    const id = randomUUID();
+    const extra = await page.request.put(url + "/api/records/attempts/" + id, {
+      headers: { "X-Tracker": "local" },
+      data: { ...before.attempts[0], id, day, earned },
+    });
+    assert(extra.ok(), await extra.text());
+  }
+
+  for (const [size, viewport] of viewports) {
+    await page.setViewportSize(viewport);
+    for (const mode of ["Light", "Dark"]) {
+      const theme = mode.toLowerCase();
+      await page.goto(url + "/#settings");
+      await waitForPage(page, "Settings");
+      const appearance = page.getByRole("tabpanel", { name: "Appearance" });
+      await appearance.getByRole("radio", { name: mode }).waitFor({ state: "attached" });
+      await chooseAppearance(page, appearance, mode);
+      assert.equal(await page.locator("html").evaluate(el => getComputedStyle(el).colorScheme), theme);
+      assert(await noPageOverflow(page));
+      if (size === "desktop") await screenshot(page, `settings-appearance-${theme}`);
+
+      await tab(page, "Appearance").focus();
+      await page.keyboard.press("End");
+      assert.equal(await tab(page, "Backup & data transfer").getAttribute("aria-selected"), "true");
+      await page.keyboard.press("ArrowLeft");
+      assert.equal(await tab(page, "Workspace").getAttribute("aria-selected"), "true");
+      await page.keyboard.press("Home");
+      assert.equal(await tab(page, "Appearance").getAttribute("aria-selected"), "true");
+      for (const name of ["Subjects", "Components & variants", "Syllabus topics", "Grade thresholds", "Exam countdowns"]) {
+        await tab(page, name).click();
+        await page.getByRole("tabpanel", { name }).waitFor();
+        assert(await noPageOverflow(page));
+        if (size === "desktop" && theme === "dark" && name === "Subjects") {
+          await screenshot(page, "settings-navigation");
+        }
+      }
+      await page.goto(url);
+      await waitForPage(page, "Dashboard");
+      const axis = page.locator(".recharts-cartesian-axis-tick text").first();
+      await axis.waitFor();
+      const axisFill = await axis.evaluate(el => getComputedStyle(el).fill);
+      assert.equal(axisFill, await page.locator(".trend .sub").first().evaluate(el => getComputedStyle(el).color));
+      if (size === "desktop") {
+        const chart = page.locator(".recharts-wrapper").first();
+        const bounds = await chart.boundingBox();
+        assert(bounds);
+        await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+        await chart.locator(".recharts-tooltip-wrapper[style*='visible']").waitFor();
+        await page.mouse.move(10, 10);
+      }
+      assert(await noPageOverflow(page));
+      assert.equal(await page.locator("html").getAttribute("data-appearance"), theme);
+      if (size === "desktop") await screenshot(page, `dashboard-${theme}`);
+
+      for (const [hash, title] of [["#papers", "Papers"], ["#topics", "Topics"], ["#analytics", "Analytics"], ["#error-log", "Error Log"]]) {
+        await page.goto(url + "/" + hash);
+        await waitForPage(page, title);
+        await page.locator(".content .panel").first().waitFor();
+        assert(await noPageOverflow(page));
+      }
+      const formula = page.getByRole("img", { name: "x^2", exact: true });
+      await formula.waitFor();
+      assert.equal(await formula.evaluate(svg => getComputedStyle(svg).fill), await formula.evaluate(svg => getComputedStyle(svg).color));
+      await page.getByRole("button", { name: "Export", exact: true }).click();
+      await dialog.waitFor();
+      assert.equal(await dialog.evaluate(el => getComputedStyle(el).colorScheme), theme);
+      if (size === "desktop") {
+        const downloaded = page.waitForEvent("download");
+        await dialog.getByRole("button", { name: "Download", exact: true }).click();
+        const pdf = await downloaded;
+        assert.match(pdf.suggestedFilename(), /\.pdf$/i);
+        assert.equal(await pdf.failure(), null);
+      }
+      await page.keyboard.press("Escape");
+      await page.goto(url + "/#mark-paper/" + detailed.id);
+      await waitForPage(page, "Mark paper");
+      await page.getByRole("heading", { name: "70% · Grade N/A" }).waitFor();
+      assert(await noPageOverflow(page));
+    }
+  }
+
+  await page.setViewportSize(viewports[0][1]);
+  await page.goto(url + "/#settings");
+  await chooseAppearance(page, page.getByRole("tabpanel", { name: "Appearance" }), "Light");
+  await stopServer();
+  url = await startServer(join(testRoot, "other-workspace"));
+  await page.goto(url);
+  await page.getByRole("heading", { name: "Make it yours" }).waitFor();
+  assert.equal(await page.locator("html").getAttribute("data-appearance"), "light");
+  assert.equal((await state())._workspace.name, "other-workspace");
+
+  console.log("Four-phase onboarding, Settings, shared appearance, OS changes, workspace names, practical rows, backup and marking workflows passed.");
+
 } finally {
   await browser?.close();
   await stopServer();
-  await rm(workspace, { recursive: true, force: true });
+  await rm(testRoot, { recursive: true, force: true });
 }

@@ -8,14 +8,14 @@ export function Sky() {
     >
       <defs>
         <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse">
-          <path d="M0 5L5 0" stroke="#818393" strokeWidth=".48" />
+          <path d="M0 5L5 0" stroke="var(--sky-stripe)" strokeWidth=".48" />
         </pattern>
         <linearGradient id="mist">
-          <stop stopColor="#171a28" />
-          <stop offset="1" stopColor="#303346" />
+          <stop stopColor="var(--sky-mountain)" />
+          <stop offset="1" stopColor="var(--sky-peak)" />
         </linearGradient>
       </defs>
-      <g fill="#c1b6ad">
+      <g fill="var(--sky-star)">
         {[
           [83, 69],
           [144, 33],
@@ -32,16 +32,16 @@ export function Sky() {
           <circle key={x} cx={x} cy={y} r="1.2" />
         ))}
       </g>
-      <g fill="#d2b797">
+      <g fill="var(--sky-star-bright)">
         <path d="M355 15l1.2 4.5 4 1-4 1.2-1.2 4.2-1-4.2-4-1.2 4-1z" />
         <path d="M233 47l1 3 3 .8-3 .8-1 3-1-3-3-.8 3-.8z" />
       </g>
-      <circle cx="309" cy="50" r="25" fill="#e5c7a6" />
-      <circle cx="318" cy="41" r="25" fill="#1b1e2d" />
+      <circle cx="309" cy="50" r="25" fill="var(--sky-moon)" />
+      <circle cx="318" cy="41" r="25" fill="var(--hero-end)" />
       <path
         d="M5 140Q58 120 96 119L167 82l15 4 42-32 21 17 18-12 37 26 21-12 53 28 44-29 55 26 37-30v72"
         fill="url(#mist)"
-        stroke="#58596c"
+        stroke="var(--sky-ridge)"
       />
       <path
         d="M60 140l66-26 52 5 41-35 21-7 25-17 39 29 19-12 52 26 47-29 51 27 37-29v68"
@@ -50,15 +50,15 @@ export function Sky() {
       />
       <path
         d="M0 139q79-24 132-15t105-12q40-19 91-8t98-2l84-19v57"
-        fill="#242b36"
-        stroke="#667578"
+        fill="var(--sky-hill-back)"
+        stroke="var(--sky-hill-edge)"
       />
       <path
         d="M111 140q80-30 158-11t140-13l101-20v44"
-        fill="#17252d"
-        stroke="#536c6b"
+        fill="var(--sky-hill-front)"
+        stroke="var(--sky-hill-outline)"
       />
-      <g fill="#111e26">
+      <g fill="var(--sky-trees)">
         {[349, 364, 376, 395, 405, 417, 433, 443, 462, 475, 489, 501].map(
           (x, i) => (
             <path
@@ -83,21 +83,21 @@ export function Sky() {
 export function Cat() {
   return (
     <svg viewBox="0 0 216 125" aria-hidden="true" className="cat">
-      <g fill="#ada4c6">
+      <g fill="var(--cat-stars)">
         <path d="M35 23l1.4 4.3 4.4 1.2-4.4 1.3-1.4 4.3-1.3-4.3-4.3-1.3 4.3-1.2z" />
         <circle cx="176" cy="40" r="1" />
         <circle cx="102" cy="16" r="1" />
       </g>
       <path
         d="M0 99q18-20 43-7 27-17 56-3 32-13 57-1 37-18 60-7v44H0"
-        fill="#262837"
-        stroke="#474455"
+        fill="var(--cat-hill)"
+        stroke="var(--cat-hill-edge)"
       />
       <g
-        stroke="#c2abc5"
+        stroke="var(--cat-outline)"
         strokeWidth="1.8"
         strokeLinejoin="round"
-        fill="#232433"
+        fill="var(--cat-fill)"
       >
         <path d="M46 94c-5-16 6-35 25-39 17-4 34 0 45 13l13 17c0 13-23 19-48 15" />
         <path d="M100 81q-6-9-2-29l12 10q10-4 20 0l13-10q4 15-1 24 3 17-13 21-19 5-29-8" />
@@ -108,7 +108,7 @@ export function Cat() {
           strokeWidth="1.3"
         />
       </g>
-      <g fontFamily="serif" fill="#a798bd">
+      <g fontFamily="serif" fill="var(--cat-sleep)">
         <text x="147" y="55" fontSize="13">
           z
         </text>

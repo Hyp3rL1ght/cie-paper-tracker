@@ -58,6 +58,19 @@ export function createHttpServices(): Services {
     publish();
   }
   return {
+    async saveAppearance(mode) {
+      await api("appearance", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      });
+    },
+    async renameWorkspace(epoch, name) {
+      await api("workspace/name", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ epoch, name }),
+      });
+      publish();
+    },
     onboarding: {
       options: () => api("onboarding"),
       skip: epoch => setup("skip", { epoch }),

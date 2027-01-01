@@ -38,7 +38,7 @@ export const MathNote = memo(function MathNote({ note }: { note: string }) {
           <svg xmlns="http://www.w3.org/2000/svg"
             width={`${vector.width / 1000}em`} height={`${vector.height / 1000}em`}
             viewBox={`${vector.x} ${vector.y} ${vector.width} ${vector.height}`}
-            role="img" aria-label={part.tex}
+            role="img" aria-label={part.tex} fill="currentColor"
             dangerouslySetInnerHTML={{ __html: vector.body }} />
         </span>
       );

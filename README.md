@@ -99,11 +99,12 @@ A ZIP folder cannot use `git pull`. To move to a new release, download and extra
 
 ### Enable your subjects on first launch
 
-1. In a new workspace, choose the subjects you study and select **Continue**.
-2. Set the examination year, pathway, paper combination and optional series for each subject.
-3. Review the syllabus editions and choose **Finish setup**. The tracker enables your subjects, adds documented past-paper variants and imports the applicable syllabus topics and subtopics.
+1. Choose **Light**, **Dark** or **System**. Changes take effect immediately.
+2. Choose the subjects you study and select **Continue**.
+3. Set the examination year, pathway, paper combination and optional series for each subject.
+4. Review the syllabus editions and choose **Finish setup**. The tracker enables your subjects, adds documented past-paper variants and imports the applicable syllabus topics and subtopics.
 
-Use **Skip setup** to start with an empty workspace. Reopen the wizard from **Settings → Start subject setup** while the workspace is unused. Use **Settings → Subjects** to manage subjects in a workspace you already use. Updates keep your existing records and syllabus selections.
+Use **Skip setup** to start with an empty workspace. Reopen the wizard from **Settings → Subjects → Start subject setup** while the workspace is unused. Use **Settings → Subjects** to manage subjects in a workspace you already use. Updates keep your existing records and syllabus selections.
 
 The wizard lists bundled examination years from the current local calendar year onward. Settings retains historical editions. For Biology, Chemistry and Physics, practical Paper 3 starts unchecked. Enable or disable it later in **Settings → Components & variants**. Disabling hides its presets when adding a paper and keeps recorded papers and attempts. It saves series as part of your setup choices. Variant presets come from historical Cambridge component tables, including the [November 2025 tables](https://www.cambridgeinternational.org/programmes-and-qualifications/cambridge-advanced/cambridge-international-as-and-a-levels/grade-threshold-tables/november-2025/). Confirm the exact code on each past paper and add it when needed.
 
@@ -118,6 +119,12 @@ The wizard lists bundled examination years from the current local calendar year 
 | Economics (9708) | 2023–2025, 2026–2028, 2029 |
 | Business (9609) | 2023–2025, 2026–2028, 2029 |
 | Psychology (9990) | 2024–2026, 2027, 2028–2030 |
+
+### Appearance and workspace name
+
+**Settings → Appearance** changes the desktop installation’s appearance across workspaces. Dark is the default. System follows your operating system. The saved preference lives under the installation’s ignored `.desktop/` directory.
+
+**Settings → Workspace** shows the active directory and lets you change the display name shown in the sidebar. It defaults to the folder name. A full backup carries a custom name to the restore destination. Backups without a custom name use the destination folder name.
 
 ### Run in the background
 

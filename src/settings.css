@@ -1,0 +1,53 @@
+.desktopSettings {
+  min-width: 0;
+}
+.settingsTabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 3px 4px 0;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-line) transparent;
+}
+.settingsTabs button {
+  flex: none;
+  white-space: nowrap;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  padding: 9px clamp(6px, .65vw, 12px) 12px;
+  font-size: .94rem;
+}
+.settingsTabs button:hover {
+  background: var(--control);
+}
+.settingsTabs button[aria-selected="true"] {
+  color: var(--accent-positive);
+  border-bottom-color: var(--accent-positive);
+}
+.settingsTabs button:focus-visible {
+  outline-offset: -3px;
+}
+.settingsPanel {
+  padding: clamp(14px, 2.5vw, 26px);
+}
+.settingsSectionHeading {
+  margin-bottom: 16px;
+}
+.settingsSectionHeading h2 {
+  font-size: 22px;
+}
+.workspaceNameForm {
+  max-width: 46rem;
+}
+.workspaceDirectory {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}

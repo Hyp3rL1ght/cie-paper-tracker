@@ -135,7 +135,11 @@ export interface OnboardingService {
   finish(epoch: string, subjects: SetupSubject[]): Promise<void>;
 }
 
+export type AppearanceMode = "light" | "dark" | "system";
+
 export interface Services {
+  saveAppearance?: (mode: AppearanceMode) => Promise<void>;
+  renameWorkspace?: (epoch: string, name: string | null) => Promise<void>;
   onboarding?: OnboardingService;
   syllabus?: SyllabusService;
   pairing?: (request: PairRequest) => Promise<PairInfo>;

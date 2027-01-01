@@ -4,7 +4,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import domain, journal, onboarding, recovery, syllabus
+from . import domain, journal, onboarding, recovery, syllabus, workspace
 
 snapshot = domain.snapshot
 
@@ -45,6 +45,7 @@ MIGRATIONS = (
     syllabus.schema,
     onboarding.schema,
     syllabus.practical_schema,
+    workspace.schema,
 )
 
 

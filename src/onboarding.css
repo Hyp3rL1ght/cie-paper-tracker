@@ -27,8 +27,8 @@
 .setupStep {
   display: inline-flex;
   padding: 3px 9px;
-  color: var(--green);
-  background: color-mix(in srgb, var(--green) 12%, transparent);
+  color: var(--accent-positive);
+  background: color-mix(in srgb, var(--accent-positive) 12%, transparent);
   border-radius: 20px;
   font-size: .78rem;
   font-weight: 700;
@@ -66,12 +66,12 @@
   padding: 9px;
   gap: 8px;
   border-color: var(--line);
-  background: color-mix(in srgb, var(--surface) 93%, currentColor);
+  background: color-mix(in srgb, var(--control) 40%, var(--surface));
   transition: background-color 140ms, border-color 140ms;
 }
 .setupCard[aria-pressed=true], .setupSubjectProgress button[aria-current=true] {
-  border-color: color-mix(in srgb, var(--green) 58%, var(--line));
-  background: color-mix(in srgb, var(--green) 15%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent-positive) 58%, var(--line));
+  background: color-mix(in srgb, var(--accent-positive) 15%, var(--surface));
 }
 .setupSubjectIcon {
   display: grid;
@@ -79,8 +79,8 @@
   height: 34px;
   flex: none;
   place-items: center;
-  background: color-mix(in srgb, var(--green) 12%, var(--surface));
-  color: var(--green);
+  background: color-mix(in srgb, var(--accent-positive) 12%, var(--surface));
+  color: var(--accent-positive);
   border-radius: 8px;
 }
 .setupSubjectIcon svg {
@@ -104,7 +104,7 @@
   flex: none;
 }
 .setupCard[aria-pressed=true] .setupTick {
-  color: var(--green);
+  color: var(--accent-positive);
 }
 .setupFields, .setupComponents {
   display: grid;
@@ -150,7 +150,7 @@
 }
 .setupPaperList svg, .setupIncludes svg {
   flex: none;
-  color: var(--green);
+  color: var(--accent-positive);
   align-self: center;
 }
 .setupFields .setupPractical {
@@ -162,7 +162,7 @@
 }
 .setupPractical input {
   margin: 0;
-  accent-color: var(--green);
+  accent-color: var(--accent-positive);
 }
 .setupReview {
   display: grid;
@@ -193,7 +193,7 @@
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--green) 6%, var(--surface));
+  background: color-mix(in srgb, var(--accent-positive) 6%, var(--surface));
 }
 .setupScroll > :first-child {
   animation: setup-enter 155ms ease-out;
@@ -232,7 +232,7 @@
   overflow: auto;
   border-inline-start: 1px solid var(--line);
   padding: 28px 14px;
-  background: color-mix(in srgb, var(--surface) 93%, black);
+  background: color-mix(in srgb, var(--surface) 94%, var(--page));
 }
 .setupPhases > li {
   display: grid;
@@ -251,7 +251,7 @@
   background: var(--line);
 }
 .setupPhases > li.done::before {
-  background: var(--green);
+  background: var(--accent-positive);
 }
 .setupPhaseMarker {
   display: grid;
@@ -264,13 +264,13 @@
   font-weight: 700;
 }
 .setupPhases .done .setupPhaseMarker {
-  color: var(--green);
-  background: color-mix(in srgb, var(--green) 13%, var(--surface));
+  color: var(--accent-positive);
+  background: color-mix(in srgb, var(--accent-positive) 13%, var(--surface));
 }
 .setupPhases [aria-current=step] .setupPhaseMarker {
   color: var(--surface);
-  background: var(--green);
-  border-color: var(--green);
+  background: var(--accent-positive);
+  border-color: var(--accent-positive);
 }
 .setupPhases li:not(.done):not([aria-current=step]) > .setupPhaseDetail {
   color: var(--muted);
@@ -301,7 +301,7 @@
   width: 13px;
   height: 13px;
   flex: none;
-  color: var(--green);
+  color: var(--accent-positive);
 }
 .setupSubjectProgress button small {
   display: none;

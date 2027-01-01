@@ -113,21 +113,22 @@ function Trend({
             >
               <defs>
                 <linearGradient id="area" x2="0" y2="1">
-                  <stop stopColor="#83bca5" stopOpacity=".35" />
-                  <stop offset="1" stopColor="#83bca5" stopOpacity=".01" />
+                  <stop stopColor="var(--chart-area)" stopOpacity=".35" />
+                  <stop offset="1" stopColor="var(--chart-area)" stopOpacity=".01" />
                 </linearGradient>
               </defs>
-              <CartesianGrid stroke="#343747" vertical={false} />
-              <XAxis dataKey="day" tick={{ fill: "#adaeba", fontSize: 11 }} />
+              <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+              <XAxis dataKey="day" tick={{ fill: "var(--muted)", fontSize: 11 }} axisLine={{ stroke: "var(--chart-axis)" }} tickLine={{ stroke: "var(--chart-axis)" }} />
               <YAxis
                 domain={[0, 100]}
                 tickFormatter={(v) => v + "%"}
-                tick={{ fill: "#adaeba", fontSize: 11 }}
+                tick={{ fill: "var(--muted)", fontSize: 11 }} axisLine={{ stroke: "var(--chart-axis)" }} tickLine={{ stroke: "var(--chart-axis)" }}
               />
               <Tooltip
                 contentStyle={{
-                  background: "#252939",
-                  border: "1px solid #484b58",
+                  background: "var(--control)",
+                  border: "1px solid var(--chart-axis)",
+                  color: "var(--text)",
                 }}
                 formatter={(v) => percent(Number(v))}
               />
@@ -135,7 +136,7 @@ function Trend({
                 dataKey="score"
                 type="linear"
                 fill="url(#area)"
-                stroke="#8ec8b1"
+                stroke="var(--chart-score)"
                 dot={{ r: 3 }}
                 isAnimationActive={false}
               />
@@ -143,7 +144,7 @@ function Trend({
                 <Line
                   isAnimationActive={false}
                   dataKey="average"
-                  stroke="#e0b594"
+                  stroke="var(--chart-average)"
                   dot={false}
                 />
               )}

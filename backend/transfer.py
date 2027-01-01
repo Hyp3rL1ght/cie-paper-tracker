@@ -8,7 +8,7 @@ import secrets
 import time
 from uuid import uuid4
 
-from . import domain, journal, onboarding, recovery, store, syllabus
+from . import domain, journal, onboarding, recovery, store, syllabus, workspace
 from .models import MODELS
 
 HEADER = ["table", "id", "record_json"]
@@ -187,6 +187,8 @@ def restore(db, payload, apply):
             syllabus.restore_disabled_practicals(
                 db, payload.get("disabledPracticals", [])
             )
+        if version >= 8:
+            workspace.save_name(db, payload.get("workspaceName"))
         if version >= 3:
             journal.revoke(db)
         db.execute("UPDATE sync_dataset SET epoch=?", (journal.uid(),))

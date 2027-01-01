@@ -58,7 +58,14 @@ export type Attachment = {
   role: string;
   digest: string;
 };
+export type WorkspaceInfo = {
+  name: string;
+  customName: string | null;
+  directory: string;
+  epoch: string;
+};
 export type DB = {
+  _workspace?: WorkspaceInfo;
   subjects: Subject[];
   components: Component[];
   topics: Topic[];
@@ -82,7 +89,7 @@ type SyllabusTopicView = {
   order: number;
   years: number[];
 };
-export type Table = Exclude<keyof DB, "_syllabusTopicViews" | "_onboarding" | "_practicalTracking">;
+export type Table = Exclude<keyof DB, "_syllabusTopicViews" | "_onboarding" | "_practicalTracking" | "_workspace">;
 export type Entity = DB[Table][number];
 export type Save = (
   table: Table,

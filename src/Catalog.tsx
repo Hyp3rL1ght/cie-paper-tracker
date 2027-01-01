@@ -1,10 +1,12 @@
+import { AppearanceChoices } from "./Appearance";
+import "./settings.css";
 import { Pairing } from "./Pairing";
 import { LocalTransfer } from "./LocalTransfer";
 import { useServices } from "./Services";
 import type { ImportFormat, SyllabusService } from "./repository";
 import { AutomaticThresholdSetting } from "./ThresholdLookup";
 import { SyllabusSetup } from "./SyllabusSetup";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   Plus,
   Pencil,
@@ -17,9 +19,12 @@ import {
   GraduationCap,
   Archive,
   Download,
+  Folder,
+  Monitor,
 } from "lucide-react";
 import {
   type DB,
+  type WorkspaceInfo,
   type Table,
   type Entity,
   type Save,
@@ -557,154 +562,186 @@ function PracticalTracking({ subject, enabled, epoch, service }: {
   </div>;
 }
 
+function WorkspaceNameForm({ info, rename }: {
+  info: WorkspaceInfo;
+  rename: (epoch: string, name: string | null) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const value = draft ?? info.customName ?? "";
+
+  async function save(name: string | null) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await rename(info.epoch, name);
+      setDraft(null);
+      setMessage(name === null ? "Using the folder name." : "Workspace name saved.");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <form className="form workspaceNameForm" onSubmit={event => {
+    event.preventDefault();
+    if (value.trim()) void save(value.trim());
+  }}>
+    <Field label="Display name">
+      <input value={value} maxLength={80} disabled={busy} placeholder={info.name}
+        onChange={event => { setDraft(event.target.value); setMessage(""); setError(""); }} />
+    </Field>
+    <p className="sub">The display name appears in the sidebar. Your workspace files stay in this folder.</p>
+    <div className="actions">
+      <button className="primary" disabled={busy || !value.trim() || value.trim() === info.customName}>Save name</button>
+      {info.customName && <button type="button" disabled={busy} onClick={() => void save(null)}>Use folder name</button>}
+    </div>
+    <div><b>Workspace directory</b><code className="workspaceDirectory">{info.directory}</code></div>
+    {error && <p role="alert">{error}</p>}
+    {message && <p role="status">{message}</p>}
+  </form>;
+}
+
+const settingsGroups = [
+  ["subjects", "Subjects", "Syllabus codes and subject names", BookOpen],
+  ["components", "Components & variants", "Paper components and AS / A2 stage", Layers],
+  ["topics", "Syllabus topics", "Manage syllabus topics and custom tags", Tags],
+  ["thresholds", "Grade thresholds", "Verified boundaries for individual papers", GraduationCap],
+  ["exams", "Exam countdowns", "Upcoming exam dates", CalendarDays],
+  ["transfer", "Backup & data transfer", "Export, import and restore your workspace", Archive],
+] as const;
+const desktopTabs = [
+  ["appearance", "Appearance", "Choose how CIE Tracker looks.", Monitor],
+  ...settingsGroups.slice(0, -1),
+  ["workspace", "Workspace", "Name your local workspace.", Folder],
+  settingsGroups[5],
+] as const;
+
 export function Settings({
-  d,
-  save,
-  remove,
-  reopenSetup,
+  d, save, remove, reopenSetup,
 }: {
   d: DB;
   save: Save;
   remove: Remove;
   reopenSetup?: () => void;
 }) {
-  const [section, S] = useState(""),
-    [editor, E] = useState<{ k: CatalogTable; item?: Entity } | null>(null),
-    [setupSubject, setSetupSubject] = useState<string>();
-  const {pairing, syllabus} = useServices();
+  const { pairing, syllabus, renameWorkspace, saveAppearance } = useServices();
+  const desktop = !!saveAppearance;
+  const [section, setSection] = useState(desktop ? "appearance" : "");
+  const [visited, setVisited] = useState(() => new Set(["appearance"]));
+  const [editor, setEditor] = useState<{ k: CatalogTable; item?: Entity } | null>(null);
+  const [setupSubject, setSetupSubject] = useState<string>();
   const subject = d.subjects.find(row => row.id === setupSubject);
   const practicalSubjects = d.subjects.filter(row => d._practicalTracking?.[row.id] !== undefined);
   const orderedTopics = [...d.topics].sort((a, b) => compareTopics(d, a, b));
   const currentTopics = orderedTopics.filter(topic => !historicalTopic(d, topic.id));
   const historicalTopics = orderedTopics.filter(topic => historicalTopic(d, topic.id));
-  const groups = [
-    ["subjects", "Subjects", "Syllabus codes and subject names", BookOpen],
-    [
-      "components",
-      "Components & variants",
-      "Paper components and AS / A2 stage",
-      Layers,
-    ],
-    ["topics", "Syllabus topics", "Manage syllabus topics and custom tags", Tags],
-    [
-      "thresholds",
-      "Grade thresholds",
-      "Verified boundaries for individual papers",
-      GraduationCap,
-    ],
-    ["exams", "Exam countdowns", "Upcoming exam dates", CalendarDays],
-    [
-      "transfer",
-      "Backup & data transfer",
-      "Export, import and restore your workspace",
-      Archive,
-    ],
-  ] as const;
-  return (
-    <div className="settings">
-      {reopenSetup && <section className="panel">
-        <button className="settingRow" onClick={reopenSetup}>
-          <GraduationCap />
-          <span><b>Start subject setup</b><small>Choose subjects and import bundled syllabus topics</small></span>
-          <ChevronRight />
-        </button>
-      </section>}
-      {pairing && <section className="panel">
-        <button className="settingRow" aria-expanded={section==="pairing"}
-          onClick={()=> S(section==="pairing"?"":"pairing")}>
-          <Layers/><span><b>Device pairing</b><small>Private DEV laptop · initial snapshot only</small></span><ChevronRight/>
-        </button>
-        {section==="pairing" && <Pairing run={pairing}/>}
-      </section>}
-      {groups.map(([k, title, desc, Icon]) => (
-        <section className="panel" key={k}>
-          <button
-            className="settingRow"
-            aria-expanded={section === k}
-            onClick={() => S(section === k ? "" : k)}
-          >
-            <Icon />
-            <span>
-              <b>{title}</b>
-              <small>{desc}</small>
-            </span>
-            <ChevronRight />
+
+  function openTab(key: string) {
+    setSection(key);
+    setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
+  }
+
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const count = desktopTabs.length;
+    const next = event.key === "ArrowRight" ? (index + 1) % count
+      : event.key === "ArrowLeft" ? (index + count - 1) % count
+      : event.key === "Home" ? 0 : event.key === "End" ? count - 1 : null;
+    if (next === null) return;
+    event.preventDefault();
+    const key = desktopTabs[next][0];
+    openTab(key);
+    document.getElementById(`settings-tab-${key}`)?.focus();
+  }
+
+  function sectionContent(k: typeof desktopTabs[number][0], title: string) {
+    if (k === "appearance") return <AppearanceChoices />;
+    if (k === "workspace") return <>
+      {d._workspace && renameWorkspace && <WorkspaceNameForm info={d._workspace} rename={renameWorkspace} />}
+      {pairing && <details><summary>Device pairing</summary><Pairing run={pairing} /></details>}
+    </>;
+    if (k === "transfer") return <Transfer />;
+    const rows = k === "topics" ? currentTopics : d[k];
+    return <>
+      {k === "subjects" && reopenSetup && <button onClick={reopenSetup}>Start subject setup</button>}
+      {k === "thresholds" && <AutomaticThresholdSetting />}
+      {k === "components" && syllabus && d._onboarding && practicalSubjects.length > 0 && <>
+        <p className="sub">Disabled Paper 3 presets are excluded from the Add Paper selector. Existing papers and attempts remain available.</p>
+        {practicalSubjects.map(row => <PracticalTracking key={row.id} subject={row}
+          enabled={!!d._practicalTracking?.[row.id]} epoch={d._onboarding!.epoch} service={syllabus} />)}
+      </>}
+      {rows.map(r => {
+        const label = describe(d, k, r);
+        const disabled = k === "components" && "variant" in r && isDisabledPractical(d, r);
+        return <div className="listRow" key={r.id}>
+          {disabled ? <span className="disabledComponent">
+            <span>{label}</span><span className="disabledComponentBadge">Disabled</span>
+          </span> : <span>{label}</span>}
+          <div className="actions">
+            {k === "subjects" && syllabus && <button onClick={() => setSetupSubject(r.id)}>Set up syllabus</button>}
+            <button aria-label={"Edit " + label} onClick={() => setEditor({ k, item: r })}><Pencil size={15} /></button>
+            <button aria-label={"Delete " + label} onClick={() => void remove(k, r).catch(() => {})}><Trash2 size={15} /></button>
+          </div>
+        </div>;
+      })}
+      {k === "subjects" && syllabus && subject && (
+        <SyllabusSetup key={subject.id} subject={subject} service={syllabus} close={() => setSetupSubject(undefined)} />
+      )}
+      {k === "topics" && historicalTopics.length > 0 && <details>
+        <summary>Historical syllabus tags</summary>
+        <p className="sub">Existing question tags are kept. New questions use the current syllabus topics.</p>
+        <ul>{historicalTopics.map(topic => <li key={topic.id}>{topicLabel(d, topic, true, undefined, true)}</li>)}</ul>
+      </details>}
+      {!rows.length && <Empty title={"No " + title.toLowerCase() + " yet"}>
+        {k === "subjects" && syllabus ? "Choose Add subject to enable a Cambridge syllabus." : undefined}
+      </Empty>}
+      <button disabled={k === "thresholds" && !d.papers.length} onClick={() => setEditor({ k })}>
+        <Plus /> Add {singular[k]}
+      </button>
+      {k === "thresholds" && !d.papers.length && <p className="sub">Add a paper to enter its thresholds.</p>}
+    </>;
+  }
+
+  return <>
+    {desktop ? <div className="desktopSettings">
+      <div className="settingsTabs" role="tablist" aria-label="Settings sections">
+        {desktopTabs.map(([key, title, , Icon], index) => (
+          <button key={key} type="button" role="tab" id={`settings-tab-${key}`}
+            aria-controls={`settings-panel-${key}`} aria-selected={section === key}
+            tabIndex={section === key ? 0 : -1} onClick={() => openTab(key)}
+            onKeyDown={event => moveTab(event, index)}>
+            <Icon aria-hidden="true" /> {title}
           </button>
-          {section === k && (
-            <div className="expanded">
-              {k === "transfer" ? (
-                <Transfer />
-              ) : (
-                <>
-                  {k === "thresholds" && <AutomaticThresholdSetting />}
-                  {k === "components" && syllabus && d._onboarding && practicalSubjects.length > 0 && <>
-                    <p className="sub">Disabled Paper 3 presets are excluded from the Add Paper selector. Existing papers and attempts remain available.</p>
-                    {practicalSubjects.map(row => <PracticalTracking
-                      key={row.id} subject={row} enabled={!!d._practicalTracking?.[row.id]}
-                      epoch={d._onboarding!.epoch} service={syllabus} />)}
-                  </>}
-                  {(k === "topics" ? currentTopics : d[k]).map((r) => {
-                    const label = describe(d, k, r);
-                    const disabled = k === "components" && "variant" in r && isDisabledPractical(d, r);
-                    return <div className="listRow" key={r.id}>
-                      {disabled ? (
-                        <span className="disabledComponent">
-                          <span>{label}</span>
-                          <span className="disabledComponentBadge">Disabled</span>
-                        </span>
-                      ) : <span>{label}</span>}
-                      <div className="actions">
-                        {k === "subjects" && syllabus && <button onClick={() => setSetupSubject(r.id)}>Set up syllabus</button>}
-                        <button
-                          aria-label={"Edit " + label}
-                          onClick={() => E({ k, item: r })}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          aria-label={"Delete " + label}
-                          onClick={() => void remove(k, r).catch(() => {})}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </div>;
-                  })}
-                  {k === "subjects" && syllabus && subject && (
-                    <SyllabusSetup key={subject.id} subject={subject} service={syllabus} close={() => setSetupSubject(undefined)} />
-                  )}
-                  {k === "topics" && historicalTopics.length > 0 && (
-                    <details>
-                      <summary>Historical syllabus tags</summary>
-                      <p className="sub">Existing question tags are kept. New questions use the current syllabus topics.</p>
-                      <ul>{historicalTopics.map(topic => <li key={topic.id}>
-                        {topicLabel(d, topic, true, undefined, true)}
-                      </li>)}</ul>
-                    </details>
-                  )}
-                  {!(k === "topics" ? currentTopics : d[k]).length && (
-                    <Empty title={"No " + title.toLowerCase() + " yet"}>
-                      {k === "subjects" && syllabus ? "Choose Add subject to enable a Cambridge syllabus." : undefined}
-                    </Empty>
-                  )}
-                  <button
-                    disabled={k === "thresholds" && !d.papers.length}
-                    onClick={() => E({ k })}
-                  >
-                    <Plus />
-                    Add {singular[k]}
-                  </button>
-                  {k === "thresholds" && !d.papers.length && (
-                    <p className="sub">Add a paper to enter its thresholds.</p>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </section>
-      ))}
-      {editor && <Editor d={d} {...editor} save={save} close={() => E(null)}
-        done={syllabus && editor.k === "subjects" && !editor.item ? setSetupSubject : undefined} />}
-    </div>
-  );
+        ))}
+      </div>
+      {desktopTabs.map(([key, title, description]) => <section key={key}
+        id={`settings-panel-${key}`} className="panel settingsPanel" role="tabpanel"
+        aria-labelledby={`settings-tab-${key}`} tabIndex={0} hidden={section !== key}>
+        {visited.has(key) && <>
+          <div className="settingsSectionHeading"><h2>{title}</h2><p className="sub">{description}</p></div>
+          {sectionContent(key, title)}
+        </>}
+      </section>)}
+    </div> : <div className="settings">
+      {pairing && <section className="panel">
+        <button className="settingRow" aria-expanded={section === "pairing"}
+          onClick={() => setSection(section === "pairing" ? "" : "pairing")}>
+          <Layers /><span><b>Device pairing</b><small>Private DEV laptop · initial snapshot only</small></span><ChevronRight />
+        </button>
+        {section === "pairing" && <Pairing run={pairing} />}
+      </section>}
+      {settingsGroups.map(([key, title, description, Icon]) => <section className="panel" key={key}>
+        <button className="settingRow" aria-expanded={section === key} onClick={() => setSection(section === key ? "" : key)}>
+          <Icon /><span><b>{title}</b><small>{description}</small></span><ChevronRight />
+        </button>
+        {section === key && <div className="expanded">{sectionContent(key, title)}</div>}
+      </section>)}
+    </div>}
+    {editor && <Editor d={d} {...editor} save={save} close={() => setEditor(null)}
+      done={syllabus && editor.k === "subjects" && !editor.item ? setSetupSubject : undefined} />}
+  </>;
 }

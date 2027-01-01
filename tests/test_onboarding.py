@@ -408,7 +408,10 @@ class OnboardingTest(unittest.TestCase):
                 legacy = transfer.backup(db)
             store.initialize()
             with store.database(write=False) as db:
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (7,))
+                self.assertEqual(
+                    db.execute("PRAGMA user_version").fetchone(),
+                    (len(store.MIGRATIONS),),
+                )
                 self.assertEqual(onboarding.status(db), "existing")
                 self.assertEqual(transfer.backup(db), legacy)
         with store.database() as db:

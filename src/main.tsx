@@ -220,7 +220,12 @@ function App() {
           <Cat />
           <div className="local">
             <i />
-            Local workspace <HardDrive size={14} />
+            {d?._workspace
+              ? <div className="localIdentity" title={`${d._workspace.name} — ${d._workspace.directory}`}>
+                  <strong>{d._workspace.name}</strong><small>Local workspace</small>
+                </div>
+              : "Local workspace"}
+            <HardDrive size={14} aria-hidden="true" />
           </div>
         </div>
       </aside>
@@ -336,7 +341,7 @@ function App() {
               )}
               {!android && page === "Error Log" && <ErrorLog d={d} />}
               {page === "Settings" && (
-                <Settings {...{ d, save, remove, reopenSetup }} />
+                <Settings key={d._workspace?.epoch} {...{ d, save, remove, reopenSetup }} />
               )}
             </>
           )}
