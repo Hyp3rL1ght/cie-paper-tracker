@@ -24,6 +24,7 @@ py "-$version" desktop.py setup
 if ($LASTEXITCODE) { throw 'Source setup failed' }
 $python = '.\.venv\Scripts\python.exe'
 & $python -m pip install -r requirements-test.txt ruff==0.17.6
+& $python tests/probe_pdftotext.py
 & $python -m unittest discover -s tests -p desktop_lifecycle.py -v
 & $python -m unittest discover -s tests -v
 & $python -m ruff check backend tests desktop.py desktop_background.py desktop_update.py
@@ -53,8 +54,16 @@ With the test installation stopped, inspect the Explorer launch and stop shortcu
 
 In the browser, create a paper, save a draft, complete a retake and attach a test PDF. Save a full backup through **Settings → Backup & data transfer**. Restart the tracker and check the records and PDF. Launch with a second disposable workspace on another free port and preview and restore the backup there. Verify that the source still opens intact. Test Task Manager termination and reboot recovery only for the disposable instance.
 
+## First native CI run and W1 follow-up
+
+The initial run at `ffe7bf2` passed Ubuntu and failed both Windows jobs. The Windows Python 3.14 log showed CP1252 encoding errors in migration diagnostics, a staging file left open during cleanup after a simulated disk error, and incorrectly decoded UTF-8 fixtures. Launcher diagnostics now escape characters outside the output stream's encoding. Atomic writes close their staging handles before replacement or cleanup and retain the original disk error when cleanup succeeds. The fixture readers specify UTF-8. CSV and canonical serialization are unchanged.
+
+The same log showed four `pdftotext` failures with exit 99 in binary pipe mode. It did not record the runner executable path, version or stderr. The Windows extraction path now uses closed files in a private temporary directory. The diagnostic command above records the resolved executable, SHA-256, version and stderr for both modes. The regression suite still verifies the four exact expected threshold results and the manual-review outcome on extraction failure.
+
+The follow-up passed 104 Python tests and the two launcher scenarios on Linux, including the forced CP1252 stream and Unicode workspace. The four PDF fixtures passed in both modes with local Poppler 26.11.0. The Android and canonical fixtures passed with implicit-encoding warnings treated as errors. Frontend tests, Ruff, ESLint, TypeScript and the production build also passed.
+
 ## Pending native evidence
 
-- GitHub Actions matrix on Windows x64 (Python 3.13 and 3.14), Linux and macOS. The workflow was checked locally for YAML parsing and matrix configuration.
+- Re-run the full matrix with the W1 fixes, including Windows x64 Python 3.13 and 3.14. Confirm extraction with the actual runner binary, launcher behavior under its native console encoding, and staging cleanup under Windows file-sharing rules. The updated workflow was checked locally for YAML parsing and matrix configuration.
 - Windows dependency resolution and fresh source build, PowerShell and Explorer launch, default-browser opening, foreground Ctrl+C, interrupted update recovery, forced termination and reboot.
 - Actual standard-user NTFS file and directory durability. Preserve any Windows errors and launcher logs in `.desktop` within the disposable checkout. Poppler PDF fixture tests require `pdftotext` on PATH and report a skip if it is absent.

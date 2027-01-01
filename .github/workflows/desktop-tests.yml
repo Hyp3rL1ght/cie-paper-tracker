@@ -29,14 +29,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
         with:
           path: source checkout
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24.11.1'
       - name: Prepare source installation and build frontend
@@ -58,13 +58,17 @@ jobs:
       - name: Real launcher, migration and restart
         working-directory: source checkout
         run: '"$TRACKER_TEST_PYTHON" -m unittest discover -s tests -p desktop_lifecycle.py -v'
+      - name: Identify Windows PDF extractor
+        working-directory: source checkout
+        if: ${{ !cancelled() && runner.os == 'Windows' && env.TRACKER_TEST_PYTHON != '' }}
+        run: '"$TRACKER_TEST_PYTHON" tests/probe_pdftotext.py'
       - name: Run Python regression suite
         working-directory: source checkout
         if: ${{ !cancelled() && env.TRACKER_TEST_PYTHON != '' }}
         run: '"$TRACKER_TEST_PYTHON" -m unittest discover -s tests -v'
       - name: Retain launcher logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: launcher-${{ matrix.os }}-py${{ matrix.python }}
           path: source checkout/.desktop/*.log
