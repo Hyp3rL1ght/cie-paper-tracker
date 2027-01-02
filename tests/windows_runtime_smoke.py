@@ -1,4 +1,4 @@
-"""Exercise an assembled payload on Windows x64 with system-only PATH."""
+"""Exercise an assembled payload on Windows x64 with an isolated PATH."""
 
 import argparse
 import ctypes
@@ -101,7 +101,9 @@ class Qualification:
         self.env = {
             **os.environ,
             "LOCALAPPDATA": str(self.profile.parent),
-            "PATH": os.pathsep.join([str(self.cmd.parent), str(windows)]),
+            # Hosted images can install py.exe in Windows itself. Absolute
+            # commands and Windows' standard DLL loader need no PATH entries.
+            "PATH": str(self.cwd),
             "TEMP": str(scratch),
             "TMP": str(scratch),
             "PYTHONPATH": str(scratch / "wrong import path"),

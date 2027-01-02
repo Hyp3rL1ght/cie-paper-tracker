@@ -40,7 +40,7 @@ jobs:
           $b = (Get-FileHash -LiteralPath (Join-Path $second 'build-manifest.json')).Hash
           if ($a -ne $b) { throw "Independent payload manifests differ: $a versus $b" }
           "Identical payload manifests: $a" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
-      - name: Run packaged smoke tests with system-only PATH
+      - name: Run packaged smoke tests without development tools on PATH
         working-directory: source checkout
         run: |
           python tests/windows_runtime_smoke.py (Join-Path $env:RUNNER_TEMP 'CIE runtime A')
