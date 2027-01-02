@@ -58,9 +58,9 @@ The final manual smoke tests passed on native macOS at `ab230bc` on `public/desk
 ### Known limitations
 
 - Automatic threshold extraction failed for at least one February/March 2026 paper. Other exam sessions worked. The cause is unconfirmed. [Manual threshold entry](desktop-guide.md#cambridge-threshold-retrieval)
-- Native Windows verification remains pending.
+- Windows 11 x64 source installations passed W1 verification. [Native results and commands](windows-testing.md)
 - Source ZIP setup and launch were verified on Linux. The ZIP installation path has not been verified independently on macOS.
-- The existing Python Android pairing rollback test failure, `test_pairing.Pairing.test_v2_rollback_and_repeat`, remains open. The last recorded full Linux Python run passed the other 83 tests.
+- The Android pairing rollback test that failed during earlier previews passed in the W1 CI matrix. Android development remains paused at Stage 8.3.
 - Android development remains [paused at Stage 8.3](android-roadmap.md#resuming-android).
 
 ## macOS preview checklist

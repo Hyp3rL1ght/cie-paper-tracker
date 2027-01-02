@@ -1,6 +1,12 @@
 # W1 native Windows verification
 
-## Local evidence
+## W1 closure
+
+W1 is complete for Windows 11 x64 source installations. User-led native Windows verification passed 30 of 30 checks. Native Python passed 105 of 105 tests and the real-launcher lifecycle suite passed all three scenarios. All four jobs passed at `f1cf980` on Windows with Python 3.13 and 3.14, Ubuntu with Python 3.13, and macOS with Python 3.14. CI used Node.js 24.11.1. The Settings filters at `5a05bbc` were subsequently verified on Linux by the user. [W1 CI run](https://github.com/Hyp3rL1ght/cie-paper-tracker/actions/runs/53184752467)
+
+Use Python 3.14 x64 and Node.js 24 LTS for a new source installation. The Git checkout and source prerequisites are required for this preview. No bundled runtime, installer, installer upgrade or uninstall workflow is available yet. W2 will qualify a private runtime and resolve redistribution before installer work. Windows 10 support remains unevaluated.
+
+## Earlier local evidence
 
 Linux with Python 3.14.10, Node 26.14.0 and Poppler passed 101 Python tests, both real-launcher scenarios, all seven frontend test files, Ruff, ESLint and the Vite build with TypeScript checks. Chromium passed the onboarding, Settings, backup and marking workflow. Desktop and narrow screenshots were inspected. Local checks used an isolated checkout and existing installed dependencies. Fresh dependency installation is covered by the CI workflow.
 
@@ -70,10 +76,4 @@ The remaining Python assertion compared an OS-dependent newline against LF. The 
 
 The launcher log records the deliberate unauthenticated shutdown returning 403 and all three authenticated shutdowns returning 200. Migration, HTTP reads and restart had reached the final teardown. The warning came from the test leaving the expected HTTP error response open. The reported workspace cleanup error came from deleting temporary files after the port became available while the server could still hold the workspace lease. The launcher now waits for the server lease and port, and the test closes every response and verifies workspace ownership before requesting shutdown. Unexpected HTTP errors retain their original status and traceback with a response note.
 
-Linux follow-up verification covered 105 Python tests and all three real-launcher scenarios, including cleanup after an unexpected HTTP error. Native confirmation of the new shutdown ordering and the corrected newline assertion remains pending.
-
-## Pending native evidence
-
-- Re-run the full matrix with the shutdown follow-up, including Windows x64 Python 3.13 and 3.14. Confirm the strict diagnostic assertion, authenticated shutdown, workspace lock release and temporary-file cleanup.
-- Windows dependency resolution and fresh source build, PowerShell and Explorer launch, default-browser opening, foreground Ctrl+C, interrupted update recovery, forced termination and reboot.
-- Actual standard-user NTFS file and directory durability. Preserve any Windows errors and launcher logs in `.desktop` within the disposable checkout. Poppler PDF fixture tests require `pdftotext` on PATH and report a skip if it is absent.
+Linux follow-up verification covered 105 Python tests and all three real-launcher scenarios, including cleanup after an unexpected HTTP error. The successful W1 CI run above subsequently confirmed the shutdown and newline regressions on native Windows.

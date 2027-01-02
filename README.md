@@ -2,13 +2,15 @@
 
 Track Cambridge International AS and A-level past papers on your own computer. Save marks and drafts, tag questions with syllabus topics, and review your progress. The Error Log collects missed marks and revision notes. It exports PDF and Markdown and supports LaTeX equations. Your study data stays on your device.
 
+**Desktop Preview 2.5** is available from the `public/desktop` branch. [Release notes](docs/desktop-preview-2-5.md)
+
 | Platform | Testing status |
 | --- | --- |
-| Linux | Desktop Preview 2 verified in native Firefox, including the four new subjects. |
-| macOS | Preview 1 passed native smoke tests. Preview 2 and the new subjects still need a native check. |
-| Windows | Source setup is available. Native verification is pending. [Verification commands](docs/windows-testing.md) |
+| Linux | Source installation and desktop regression coverage. |
+| macOS | Source installation and launcher regressions pass in CI. Preview 1 also passed native browser smoke tests. |
+| Windows | Windows 11 x64 source installation verified. Python 3.13 and 3.14 x64 passed native CI. [Verification record](docs/windows-testing.md) |
 
-Grades are for individual papers. The tracker does not calculate an overall AS or A Level grade. At least one February/March 2026 paper failed automatic threshold extraction during Mac testing. Other sessions worked, and the cause is still unknown. [Preview 2 release notes](docs/desktop-preview-2.md)
+Grades are for individual papers. The tracker does not calculate an overall AS or A Level grade. Automatic threshold lookup requires internet access and a compatible `pdftotext` command. Use manual entry if a table needs review.
 
 Android development is [paused at Stage 8.3](docs/android-roadmap.md#resuming-android).
 
@@ -80,6 +82,8 @@ python3 desktop.py setup
 ```
 
 **Windows**
+
+Use Python 3.14 x64 with Node.js 24 LTS for a new installation. Python 3.13 x64 is also CI-qualified. Substitute `py -3.13` in the setup command if using it. Preview 2.5 runs from a Git checkout with the listed prerequisites. Windows installer packaging is the next stage.
 
 ```powershell
 py -3.14 desktop.py setup
@@ -156,6 +160,8 @@ git pull --ff-only
 git pull --ff-only
 .\start.cmd --update
 ```
+
+If the workspace uses an older database schema, include its path explicitly. For the default workspace on Windows, run `.\start.cmd --update --data-dir data`. On Linux or macOS, run `./start.sh --update --data-dir data`. Export a full backup before upgrading an existing workspace. The migration also creates a verified recovery point.
 
 Add `--background` to the update command if you want the tracker to run in the background. If you use another workspace or port, use the same `--data-dir` and `--port` when stopping and updating. On macOS, if the update still fails after stopping, use the full workspace path. For the default workspace, use `./start.sh --update --data-dir "$PWD/data"`. This helped during initial testing. The cause is still unknown. [Update troubleshooting](docs/development.md#update-troubleshooting)
 

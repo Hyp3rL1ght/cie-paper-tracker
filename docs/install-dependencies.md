@@ -4,6 +4,8 @@ For a Mac, follow the [macOS steps in the README](../README.md#macos). After ins
 
 ## Windows
 
+For Windows 11 x64, use Python 3.14 x64 and Node.js 24 LTS. The W1 CI matrix qualified both Python 3.13 and 3.14 x64 with Node.js 24.11.1. Poppler is optional for core offline use. Install it if you want automatic threshold PDF extraction.
+
 1. Open **PowerShell** from the Start menu. Make sure WinGet is available by running `winget --version`. If Windows cannot find it, install or update App Installer and reopen PowerShell. [Microsoft's WinGet installation guide](https://learn.microsoft.com/windows/package-manager/winget/)
 
 2. Paste these commands to install Git, the Python install manager, Node.js with npm, and Poppler. Review the installer prompts as they appear.

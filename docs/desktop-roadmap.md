@@ -3,7 +3,7 @@
 The default branch, `public/desktop`, starts at `bc242ec`, the host-verified Android Stage 8.3 checkpoint. The browser build uses the existing HTTP API. Pairing is opt-in and the incremental exchange listener requires explicit Stage 8 configuration and an isolated workspace. Keep the SQLite migrations, journal and shared data contracts compatible where practical. Android feature parity is outside the desktop roadmap.
 
 1. **Docker-free desktop operation.** Add native startup, automated project dependency setup and a GitHub clone-and-run workflow. Keep Docker optional.
-2. **Desktop distribution.** Prioritise Windows, then macOS and Linux, with minimal installation steps. [Approved Windows roadmap](windows-roadmap.md)
+2. **Desktop distribution.** W1 Windows source compatibility is complete. W2 standalone Windows runtime packaging is next. [Approved Windows roadmap](windows-roadmap.md)
 3. **Automatic topic population.** Use a versioned syllabus catalogue to populate topics by subject in official syllabus order.
 4. **Error Log.** Compile lost marks and multiline question notes in syllabus order. Support optional error classification and offline PDF and Markdown exports.
 5. **Classmate beta.** Gather feedback from classmates using the desktop build.
@@ -19,7 +19,7 @@ Initial Mac testing uncovered problems with an older Python first in the shell, 
 
 Linux Firefox verified LaTeX preview, Error Log, vector PDF and raw Markdown export, including the calligraphic glyph fix at `bd5a936`. A source ZIP from that checkpoint also passed clean setup and launch on Linux with a disposable workspace. The extracted folder had no `.git` directory, and Git was absent from the command search path.
 
-At least one February/March 2026 threshold extraction failed during Mac testing while other sessions worked. The cause is unconfirmed. Native Windows verification and independent macOS source ZIP testing remain pending. The Android pairing rollback test failure remains open, and Android stays paused at the host-verified Stage 8.3 checkpoint `bc242ec`.
+At least one February/March 2026 threshold extraction failed during Mac testing while other sessions worked. The cause is unconfirmed. At that checkpoint native Windows verification and independent macOS source ZIP testing were pending. The Android pairing rollback test failure remains open, and Android stays paused at the host-verified Stage 8.3 checkpoint `bc242ec`.
 
 ## Docker-free desktop progress
 
@@ -41,7 +41,7 @@ The real source was inspected read-only. An isolated copy migrated from 1 to 4 a
 
 Read-only inspection confirmed that the production Docker named volume and the repository's native data are different workspaces. The production records remain in the Docker volume, and the native workspace also has distinct records. Restore Docker's full export into a new native workspace and retain both original workspaces. [Docker transfer instructions](workspaces.md#move-from-docker-to-native)
 
-The background launcher opens the system browser, reuses a healthy tracker for the selected workspace, logs under `.desktop/` and provides authenticated graceful shutdown. The foreground launcher remains available. Linux smoke checks covered launch, browser invocation, foreground and background reuse, workspace and port conflicts, and graceful shutdown. Fifteen focused Python tests passed. The Windows launch and stop scripts still need native verification. [Background launch instructions](../README.md#run-in-the-background)
+The background launcher opens the system browser, reuses a healthy tracker for the selected workspace, logs under `.desktop/` and provides authenticated graceful shutdown. The foreground launcher remains available. Linux smoke checks covered launch, browser invocation, foreground and background reuse, workspace and port conflicts, and graceful shutdown. Fifteen focused Python tests passed. The Windows launch and stop scripts were later verified in W1. [Background launch instructions](../README.md#run-in-the-background)
 
 ### 2028 syllabus catalogue
 
@@ -76,7 +76,7 @@ An older SQLite database needs an explicit `--data-dir`. Stop all processes usin
 Linux smoke tests used disposable workspaces and covered background reuse and restart, foreground startup without Node on PATH, selective preparation, failed-build retry, and schema 1 to 5 migration with a verified recovery copy. The five updater regressions, three JavaScript suites, Ruff, ESLint, TypeScript and the production build passed. The full Python suite retained the existing pairing test failure in `test_v2_rollback_and_repeat`, reproduced on the starting commit.
 
 - [ ] Verify macOS workspace locking, migration and recovery separately from the preview smoke tests.
-- [ ] Native Windows setup, batch launch and shutdown, incremental update, and exclusive workspace locking and verified recovery on NTFS.
+- [x] W1 complete. Native Windows setup, batch launch and shutdown, incremental update, exclusive workspace locking and verified recovery on NTFS. [W1 verification record](windows-testing.md)
 
 ### Question notes and Error Log
 
@@ -97,7 +97,8 @@ Linux Firefox verified direct downloads in both formats for all three scopes. Th
 - [x] Native macOS testing preview smoke tests for marking, the Error Log, LaTeX and exports on `ab230bc`.
 - [ ] Verify those workflows on native Windows.
 - [ ] Visual equation editing, insertion toolbars, syntax highlighting, autocomplete, handwriting recognition, image notes, and full Markdown editing.
-- [ ] Automatic mistake analysis and application theme switching.
+- [x] Desktop light, dark and system appearance settings.
+- [ ] Automatic mistake analysis.
 
 ### Desktop Preview 2
 
@@ -106,3 +107,7 @@ The `feature/additional-subjects` branch adds Biology 9700, Economics 9708, Busi
 Linux Firefox verified syllabus setup, detailed marking, Analytics, the Error Log and both exports for all four subjects. Threshold verification covered 143 raw component rows in 12 Cambridge PDFs from the March, June and November 2025 series, plus a live June lookup for each subject. A disposable workspace from the desktop release and its portable backup kept their records at schema 5. The existing Android pairing rollback test still fails. Native macOS and Windows checks for this feature are pending.
 
 New workspaces now start with an empty subject list. Students enable subjects in Settings and choose the syllabus they want. Updating and restoring keep existing records and syllabus selections. [Preview 2 release notes](desktop-preview-2.md)
+
+### Desktop Preview 2.5
+
+Desktop onboarding, appearance and workspace settings, revised Cambridge threshold PDF support, subject-filtered Settings and W1 Windows source compatibility are included. Android remains paused at Stage 8.3. W2 installer packaging is next. [Preview 2.5 release notes](desktop-preview-2-5.md)

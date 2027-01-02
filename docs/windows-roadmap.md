@@ -2,16 +2,16 @@
 
 **Approved scope.** Windows 11 x64 is the initial target. Evaluate Windows 10 before claiming support. Deliver a single offline-capable installer for standard user accounts, with the existing React UI in the default browser and FastAPI and SQLite on loopback. Keep the Git, Linux, macOS and Docker workflows supported.
 
-## W1 — Native Windows source compatibility
+## W1 — Native Windows source compatibility · complete
 
 - Verify Python 3.13 and 3.14 with the existing dependency pins. Test the real batch launchers from Explorer and PowerShell, including spaces, Unicode and another working directory.
 - Exercise foreground and detached startup, browser launch, repeated launch, port and workspace conflicts, authenticated shutdown, stale runtime state and restart persistence.
 - Verify NTFS attachment and recovery writes under a standard account. Exercise interrupted preparation, schema upgrades, recovery-point validation and backup restoration. Preserve durability checks.
 - Add Windows x64 CI during W1 and run shared regressions on Linux and macOS. Use disposable checkouts, workspaces and ports. Record local and actual Windows evidence separately. See [W1 verification](windows-testing.md).
 
-**Acceptance.** A clean Windows clone sets up and runs with either supported Python version. Launch, shutdown, restart, update and recovery checks pass on Windows. The CI workflow and local regression results are recorded. Any outstanding native checks remain pending. Stop at the W1 checkpoint before runtime packaging.
+**Acceptance met.** Windows manual verification passed 30 of 30 checks. Native Python passed 105 of 105 tests, launcher lifecycle passed three of three scenarios, and the Windows 3.13 and 3.14, Ubuntu and macOS CI jobs all passed. [W1 verification record](windows-testing.md)
 
-## W2 — Self-contained runtime
+## W2 — Self-contained runtime · next
 
 - Qualify the official CPython 3.14 x64 embeddable runtime with pinned binary wheels, SQLite, SSL, native extensions and actual application tests. Use 3.13 if it passes where 3.14 fails. Evaluate PyInstaller one-folder if the embeddable runtime fails qualification.
 - Assemble the private runtime and prebuilt Vite assets with an allowlist, hashes and local resources. Adapt the launcher for instance reuse, readiness, browser launch and authenticated shutdown. Keep the default bind on loopback.
