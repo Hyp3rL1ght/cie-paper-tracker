@@ -349,7 +349,8 @@ def main():
                 print(log.read_text(encoding="utf-8", errors="replace"))
             raise
         finally:
-            smoke.stop()
+            if smoke.port and (smoke.profile / "run" / f"{smoke.port}.token").is_file():
+                smoke.stop()
 
     metrics = {
         "windows": platform.platform(),

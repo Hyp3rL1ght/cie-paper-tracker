@@ -7,7 +7,6 @@ import socket
 import sqlite3
 import subprocess
 import sys
-import venv
 from contextlib import ExitStack, closing
 from pathlib import Path
 
@@ -24,6 +23,9 @@ MIGRATING = ".desktop-migrating"
 
 
 def setup():
+    # The embeddable runtime uses the serving path. Only source setup needs venv.
+    import venv
+
     if sys.version_info[:2] not in ((3, 13), (3, 14)):
         raise RuntimeError("Run setup with Python 3.13 or 3.14.")
     with desktop_update.lock(desktop_background.RUNTIME / "prepare.lock"):
