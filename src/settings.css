@@ -51,3 +51,8 @@
   margin-top: 5px;
   overflow-wrap: anywhere;
 }
+
+.settingsSubjectFilter {
+  max-width: 22rem;
+  margin-block: 12px;
+}

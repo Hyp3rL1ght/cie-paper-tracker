@@ -104,7 +104,7 @@ export function Editor({
   save: Save;
   close: () => void;
   done?: (uid: string) => void;
-  defaults?: { paper: string; source?: string };
+  defaults?: { paper?: string; source?: string; subject?: string };
 }) {
   const { local, syllabus } = useServices();
   const [subjectNames, setSubjectNames] = useState<Record<string, string>>({});
@@ -621,6 +621,27 @@ const desktopTabs = [
   settingsGroups[5],
 ] as const;
 
+function useSettingsSubject(subjects: DB["subjects"]) {
+  const [selected, setSelected] = useState(subjects[0]?.id);
+  const subject = subjects.find(row => row.id === selected) ?? subjects[0];
+  if (selected !== subject?.id) setSelected(subject?.id);
+  return [subject, setSelected] as const;
+}
+
+function SettingsSubjectSelector({ subjects, value, onChange }: {
+  subjects: DB["subjects"];
+  value: string;
+  onChange: (subject: string) => void;
+}) {
+  return <div className="settingsSubjectFilter">
+    <Field label="Subject">
+      <select value={value} onChange={event => onChange(event.target.value)}>
+        {subjects.map(row => <option key={row.id} value={row.id}>{row.name} · {row.code}</option>)}
+      </select>
+    </Field>
+  </div>;
+}
+
 export function Settings({
   d, save, remove, reopenSetup,
 }: {
@@ -633,13 +654,12 @@ export function Settings({
   const desktop = !!saveAppearance;
   const [section, setSection] = useState(desktop ? "appearance" : "");
   const [visited, setVisited] = useState(() => new Set(["appearance"]));
-  const [editor, setEditor] = useState<{ k: CatalogTable; item?: Entity } | null>(null);
+  const [editor, setEditor] = useState<{ k: CatalogTable; item?: Entity; defaults?: { subject: string } } | null>(null);
   const [setupSubject, setSetupSubject] = useState<string>();
   const subject = d.subjects.find(row => row.id === setupSubject);
   const practicalSubjects = d.subjects.filter(row => d._practicalTracking?.[row.id] !== undefined);
-  const orderedTopics = [...d.topics].sort((a, b) => compareTopics(d, a, b));
-  const currentTopics = orderedTopics.filter(topic => !historicalTopic(d, topic.id));
-  const historicalTopics = orderedTopics.filter(topic => historicalTopic(d, topic.id));
+  const [componentSubject, setComponentSubject] = useSettingsSubject(d.subjects);
+  const [topicSubject, setTopicSubject] = useSettingsSubject(d.subjects);
 
   function openTab(key: string) {
     setSection(key);
@@ -665,7 +685,16 @@ export function Settings({
       {pairing && <details><summary>Device pairing</summary><Pairing run={pairing} /></details>}
     </>;
     if (k === "transfer") return <Transfer />;
-    const rows = k === "topics" ? currentTopics : d[k];
+    const filtered = desktop && (k === "components" || k === "topics");
+    const selectedSubject = k === "topics" ? topicSubject : componentSubject;
+    const topics = k === "topics" ? d.topics
+      .filter(topic => !filtered || topic.subject === selectedSubject?.id)
+      .sort((a, b) => compareTopics(d, a, b)) : [];
+    const historicalTopics = topics.filter(topic => historicalTopic(d, topic.id));
+    const rows = k === "topics" ? topics.filter(topic => !historicalTopic(d, topic.id))
+      : k === "components" && filtered ? d.components.filter(row => row.subject === selectedSubject?.id)
+      : d[k];
+
     return <>
       {k === "subjects" && reopenSetup && <button onClick={reopenSetup}>Start subject setup</button>}
       {k === "thresholds" && <AutomaticThresholdSetting />}
@@ -674,8 +703,17 @@ export function Settings({
         {practicalSubjects.map(row => <PracticalTracking key={row.id} subject={row}
           enabled={!!d._practicalTracking?.[row.id]} epoch={d._onboarding!.epoch} service={syllabus} />)}
       </>}
+      {filtered && selectedSubject && <>
+        <SettingsSubjectSelector subjects={d.subjects} value={selectedSubject.id}
+          onChange={k === "topics" ? setTopicSubject : setComponentSubject} />
+        {k === "topics" && <p className="sub" role="status">{topics.length} {topics.length === 1 ? "topic" : "topics"}</p>}
+      </>}
       {rows.map(r => {
-        const label = describe(d, k, r);
+        const label = filtered && k === "components" && "variant" in r
+          ? `${r.name}${r.variant} · ${r.stage}`
+          : filtered && k === "topics" && "version" in r
+            ? topicLabel(d, r, false)
+            : describe(d, k, r);
         const disabled = k === "components" && "variant" in r && isDisabledPractical(d, r);
         return <div className="listRow" key={r.id}>
           {disabled ? <span className="disabledComponent">
@@ -694,12 +732,18 @@ export function Settings({
       {k === "topics" && historicalTopics.length > 0 && <details>
         <summary>Historical syllabus tags</summary>
         <p className="sub">Existing question tags are kept. New questions use the current syllabus topics.</p>
-        <ul>{historicalTopics.map(topic => <li key={topic.id}>{topicLabel(d, topic, true, undefined, true)}</li>)}</ul>
+        <ul>{historicalTopics.map(topic => <li key={topic.id}>{topicLabel(d, topic, !filtered, undefined, true)}</li>)}</ul>
       </details>}
-      {!rows.length && <Empty title={"No " + title.toLowerCase() + " yet"}>
-        {k === "subjects" && syllabus ? "Choose Add subject to enable a Cambridge syllabus." : undefined}
+      {!rows.length && <Empty title={filtered
+        ? !selectedSubject ? "No enabled subjects"
+          : k === "topics" ? "No topics for this subject" : "No components for this subject"
+        : "No " + title.toLowerCase() + " yet"}>
+        {filtered && !selectedSubject ? "Enable a subject in Settings → Subjects."
+          : filtered && k === "topics" && historicalTopics.length > 0 ? "Historical tags are listed above."
+          : k === "subjects" && syllabus ? "Choose Add subject to enable a Cambridge syllabus." : undefined}
       </Empty>}
-      <button disabled={k === "thresholds" && !d.papers.length} onClick={() => setEditor({ k })}>
+      <button disabled={(filtered && !selectedSubject) || (k === "thresholds" && !d.papers.length)}
+        onClick={() => setEditor({ k, defaults: filtered && selectedSubject ? { subject: selectedSubject.id } : undefined })}>
         <Plus /> Add {singular[k]}
       </button>
       {k === "thresholds" && !d.papers.length && <p className="sub">Add a paper to enter its thresholds.</p>}

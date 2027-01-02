@@ -258,6 +258,14 @@ try {
   assert.equal(await dialog.count(), 0);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await tab(page, "Subjects").click();
+  for (const [section, singular] of [["Components & variants", "component"], ["Syllabus topics", "topic"]]) {
+    await tab(page, section).click();
+    const panel = page.getByRole("tabpanel", { name: section });
+    await panel.getByText("No enabled subjects", { exact: true }).waitFor();
+    assert.equal(await panel.getByRole("combobox", { name: "Subject", exact: true }).count(), 0);
+    assert(await panel.getByRole("button", { name: `Add ${singular}` }).isDisabled());
+  }
+  await tab(page, "Subjects").click();
   const reopen = page.getByRole("button", { name: "Start subject setup" });
   await reopen.click();
   await page.keyboard.press("Escape");
@@ -314,6 +322,12 @@ try {
 
   await tab(page, "Components & variants").click();
   await page.getByText("Disabled Paper 3 presets are excluded from the Add Paper selector. Existing papers and attempts remain available.").waitFor();
+  const componentsPanel = page.getByRole("tabpanel", { name: "Components & variants" });
+  const componentSubject = componentsPanel.getByRole("combobox", { name: "Subject", exact: true });
+  await componentSubject.waitFor();
+  assert.deepEqual(await componentSubject.locator("option").evaluateAll(options => options.map(o => o.value)),
+    setup.subjects.map(row => row.id));
+  assert.equal(await componentSubject.inputValue(), setup.subjects[0].id);
   const practicalButton = (action, name) => page.getByRole("button", { name: `${action} ${name} Paper 3` });
   const practicalRow = label => page.locator(".listRow").filter({
     has: page.getByRole("button", { name: `Edit ${label}`, exact: true }),
@@ -321,17 +335,23 @@ try {
   const rowColor = row => row.locator(":scope > span").evaluate(el => getComputedStyle(el).color);
 
   for (const name of Object.values(subjectsWithPracticals)) {
+    assert.equal(await componentSubject.inputValue(), setup.subjects[0].id);
     await practicalButton("Enable", name).click();
     await practicalButton("Disable", name).waitFor();
   }
   const enabledState = await state();
   for (const subject of enabledState.subjects) {
+    await componentSubject.selectOption(subject.id);
+    assert.deepEqual(await componentsPanel.getByRole("button", { name: /^Edit / })
+      .evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label"))),
+    enabledState.components.filter(row => row.subject === subject.id)
+      .map(row => `Edit ${row.name}${row.variant} · ${row.stage}`));
     const enable = practicalButton("Enable", subject.name);
     const disable = practicalButton("Disable", subject.name);
     const variants = enabledState.components.filter(row => row.subject === subject.id && row.name === "3");
     assert(variants.some(row => row.variant === "3"));
-    const practical = practicalRow(`${subject.name} · 33 · AS`);
-    const written = practicalRow(`${subject.name} · 12 · AS`);
+    const practical = practicalRow("33 · AS");
+    const written = practicalRow("12 · AS");
     const badge = practical.getByText("Disabled", { exact: true });
     const activeColor = await rowColor(practical);
     assert.equal(activeColor, await rowColor(written));
@@ -344,7 +364,7 @@ try {
     assert.equal(await rowColor(written), activeColor);
     assert.equal(await written.getByText("Disabled", { exact: true }).count(), 0);
     for (const variant of variants) {
-      await practicalRow(`${subject.name} · 3${variant.variant} · AS`)
+      await practicalRow(`3${variant.variant} · AS`)
         .getByText("Disabled", { exact: true }).waitFor();
     }
 
@@ -357,6 +377,85 @@ try {
     await enable.waitFor();
   }
   assert.deepEqual((await state()).components, enabledState.components);
+
+  await tab(page, "Syllabus topics").click();
+  const topicsPanel = page.getByRole("tabpanel", { name: "Syllabus topics" });
+  const topicSubject = topicsPanel.getByRole("combobox", { name: "Subject", exact: true });
+  const subjectIds = setup.subjects.map(row => row.id);
+  await topicSubject.waitFor();
+  assert.deepEqual(await topicSubject.locator("option").evaluateAll(options => options.map(o => o.value)), subjectIds);
+  assert.equal(await topicSubject.inputValue(), subjectIds[0]);
+  const topicState = await state();
+  for (const subject of topicState.subjects) {
+    await topicSubject.selectOption(subject.id);
+    const topics = topicState.topics.filter(row => row.subject === subject.id);
+    assert.equal(await topicsPanel.getByRole("status").textContent(), `${topics.length} topics`);
+    const orderedLabels = topics
+      .map(row => topicState._syllabusTopicViews[row.id])
+      .filter(views => views.some(view => !view.legacy))
+      .map(views => views[0])
+      .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, undefined, { numeric: true }))
+      .map(view => view.context ? `${view.label} · ${view.context}` : view.label);
+    assert.deepEqual(await topicsPanel.locator(".listRow > span").allTextContents(), orderedLabels);
+  }
+  // Use an empty custom subject to exercise both CRUD forms and fallback.
+  await tab(page, "Subjects").click();
+  await page.getByRole("button", { name: "Add subject", exact: true }).click();
+  await dialog.getByLabel("Subject name").fill("Settings test");
+  await dialog.getByLabel("Syllabus code").fill("TST");
+  await dialog.getByRole("button", { name: "Save subject" }).click();
+  await page.getByRole("button", { name: "Delete TST · Settings test" }).waitFor();
+  const custom = (await state()).subjects.find(row => row.code === "TST");
+  const removeSetting = async (scope, label) => {
+    page.once("dialog", confirmation => confirmation.accept());
+    const button = scope.getByRole("button", { name: `Delete ${label}`, exact: true });
+    await button.click();
+    await button.waitFor({ state: "detached" });
+  };
+
+  await tab(page, "Components & variants").click();
+  await componentSubject.selectOption(custom.id);
+  await componentsPanel.getByText("No components for this subject").waitFor();
+  await practicalButton("Enable", "Physics").waitFor();
+  await componentsPanel.getByRole("button", { name: "Add component" }).click();
+  assert.equal(await dialog.getByRole("combobox", { name: "Subject", exact: true }).inputValue(), custom.id);
+  await dialog.getByLabel("Component number").fill("1");
+  await dialog.getByLabel("Variant").fill("1");
+  await dialog.getByRole("button", { name: "Save component" }).click();
+  await componentsPanel.getByRole("button", { name: "Edit 11 · AS" }).click();
+  const originalComponent = (await state()).components.find(row => row.subject === custom.id);
+  await dialog.getByLabel("Variant").fill("2");
+  await dialog.getByRole("button", { name: "Save component" }).click();
+  await componentsPanel.getByRole("button", { name: "Edit 12 · AS" }).waitFor();
+  assert.equal((await state()).components.find(row => row.subject === custom.id).id, originalComponent.id);
+  await removeSetting(componentsPanel, "12 · AS");
+  await componentsPanel.getByText("No components for this subject").waitFor();
+
+  await tab(page, "Syllabus topics").click();
+  await topicSubject.selectOption(custom.id);
+  await topicsPanel.getByText("No topics for this subject").waitFor();
+  assert.equal(await topicsPanel.getByRole("status").textContent(), "0 topics");
+  await topicsPanel.getByRole("button", { name: "Add topic" }).click();
+  assert.equal(await dialog.getByRole("combobox", { name: "Subject", exact: true }).inputValue(), custom.id);
+  await dialog.getByLabel("Topic name").fill("Custom topic");
+  await dialog.getByLabel("Syllabus version").fill("2028");
+  await dialog.getByRole("button", { name: "Save topic" }).click();
+  await topicsPanel.getByRole("button", { name: "Edit Custom topic" }).click();
+  const originalTopic = (await state()).topics.find(row => row.subject === custom.id);
+  assert.equal(await topicsPanel.getByRole("status").textContent(), "1 topic");
+  await dialog.getByLabel("Topic name").fill("Renamed topic");
+  await dialog.getByRole("button", { name: "Save topic" }).click();
+  await topicsPanel.getByRole("button", { name: "Edit Renamed topic" }).waitFor();
+  assert.equal((await state()).topics.find(row => row.subject === custom.id).id, originalTopic.id);
+  await removeSetting(topicsPanel, "Renamed topic");
+  await topicsPanel.getByText("No topics for this subject").waitFor();
+
+  await tab(page, "Subjects").click();
+  await removeSetting(page.getByRole("tabpanel", { name: "Subjects" }), "TST · Settings test");
+  await tab(page, "Components & variants").click();
+  assert.equal(await componentSubject.inputValue(), subjectIds[0]);
+  await tab(page, "Syllabus topics").click();
+  assert.equal(await topicSubject.inputValue(), subjectIds[0]);
 
   await tab(page, "Workspace").click();
   const displayName = page.getByLabel("Display name");
@@ -438,8 +537,8 @@ try {
         await tab(page, name).click();
         await page.getByRole("tabpanel", { name }).waitFor();
         assert(await noPageOverflow(page));
-        if (size === "desktop" && theme === "dark" && name === "Subjects") {
-          await screenshot(page, "settings-navigation");
+        if (theme === "dark" && ["Subjects", "Components & variants", "Syllabus topics"].includes(name)) {
+          await screenshot(page, `settings-${size}-${name.split(" ")[0].toLowerCase()}`);
         }
       }
       await page.goto(url);
