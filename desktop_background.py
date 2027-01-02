@@ -74,13 +74,15 @@ def use_instance(instance, workspace, port, open_browser):
         raise RuntimeError(f"The tracker is running. Open {url} in your browser.")
 
 
-def launch(port, workspace, open_browser):
+def launch(port, workspace, open_browser, *, child_command=None, log_dir=None):
     instance = request(port)
     if instance is not None:
         use_instance(instance, workspace, port, open_browser)
         return
     RUNTIME.mkdir(mode=0o700, exist_ok=True)
-    log = RUNTIME / f"{port}.log"
+    logs = log_dir if log_dir is not None else RUNTIME
+    logs.mkdir(mode=0o700, parents=True, exist_ok=True)
+    log = logs / f"{port}.log"
     detached = (
         {
             "creationflags": subprocess.CREATE_NO_WINDOW
@@ -92,10 +94,10 @@ def launch(port, workspace, open_browser):
     with log.open("ab") as stream:
         process = subprocess.Popen(
             [
-                sys.executable,
-                "-u",
-                str(ROOT / "desktop.py"),
-                "start",
+                *(
+                    child_command
+                    or [sys.executable, "-u", str(ROOT / "desktop.py"), "start"]
+                ),
                 "--background-child",
                 "--port",
                 str(port),

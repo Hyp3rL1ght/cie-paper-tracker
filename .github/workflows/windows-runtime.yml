@@ -1,0 +1,46 @@
+name: Windows standalone runtime
+
+on:
+  push:
+    branches: [feature/windows-packaging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source checkout
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.11'
+          architecture: x64
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.11.1'
+      - name: Assemble pinned Windows x64 payload twice
+        working-directory: source checkout
+        run: |
+          $first = Join-Path $env:RUNNER_TEMP 'CIE runtime A'
+          $second = Join-Path $env:RUNNER_TEMP 'CIE runtime B'
+          python packaging/windows/build.py --output $first --revision $env:GITHUB_SHA
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python packaging/windows/build.py --output $second --revision $env:GITHUB_SHA
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $a = (Get-FileHash -LiteralPath (Join-Path $first 'build-manifest.json')).Hash
+          $b = (Get-FileHash -LiteralPath (Join-Path $second 'build-manifest.json')).Hash
+          if ($a -ne $b) { throw "Independent payload manifests differ: $a versus $b" }
+          "Identical payload manifests: $a" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+      - name: Run packaged smoke tests with system-only PATH
+        working-directory: source checkout
+        run: |
+          python tests/windows_runtime_smoke.py (Join-Path $env:RUNNER_TEMP 'CIE runtime A')

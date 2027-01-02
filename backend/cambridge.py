@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -206,7 +207,8 @@ def parse_component(text, identity):
 
 
 def extract_text(pdf):
-    tool = shutil.which("pdftotext")
+    bundled = os.environ.get("TRACKER_BUNDLED_PDFTOTEXT")
+    tool = bundled if bundled is not None else shutil.which("pdftotext")
     if tool is None:
         raise FileNotFoundError("pdftotext was not found on PATH")
     command = [str(Path(tool).resolve()), "-layout", "-enc", "UTF-8"]
@@ -218,6 +220,10 @@ def extract_text(pdf):
             with tempfile.TemporaryDirectory(prefix="cie-threshold-") as directory:
                 scratch = Path(directory)
                 (scratch / "input.pdf").write_bytes(pdf)
+                if bundled is not None:
+                    # Xpdf otherwise reads configuration from the current user's profile.
+                    (scratch / "xpdfrc").touch()
+                    command.extend(("-cfg", "xpdfrc"))
                 subprocess.run(
                     [*command, "input.pdf", "output.txt"],
                     cwd=scratch,

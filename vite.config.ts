@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import tailwind from "@tailwindcss/vite";
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [tailwind(), {
     name: "android-local-assets",
     apply: (_, env) => env.mode === "android",
@@ -18,6 +18,10 @@ export default defineConfig({
   } },
   esbuild: { jsx: "automatic" },
   build: {
+    ...(mode === "windows-runtime" && {
+      outDir: process.env.CIE_WINDOWS_BUILD_DIR,
+      license: true,
+    }),
     rollupOptions: { output: { manualChunks: { charts: ["recharts"] } } },
   },
-});
+}));

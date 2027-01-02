@@ -194,7 +194,7 @@ def bind(listener, port):
         raise
 
 
-def serve(port, workspace, background=False):
+def serve(port, workspace, background=False, *, migration_hint="--update"):
     with ExitStack() as leases:
         with desktop_update.lock(desktop_background.RUNTIME / "prepare.lock"):
             listener = leases.enter_context(
@@ -211,13 +211,17 @@ def serve(port, workspace, background=False):
                 )
             if (workspace / MIGRATING).exists():
                 raise RuntimeError(
-                    f'Retry --update with --data-dir "{workspace}" to resume migration.'
+                    f'Retry {migration_hint} with --data-dir "{workspace}" to resume migration.'
                 )
             version, target = workspace_schema(workspace, recover_journal=True)
             if version is not None and version < target:
                 raise RuntimeError(
-                    f'Workspace schema {version} needs an upgrade. Run --update --data-dir "{workspace}" '
-                    "or use --migrate-copy to keep the original untouched."
+                    f'Workspace schema {version} needs an upgrade. Run {migration_hint} --data-dir "{workspace}" '
+                    + (
+                        "or use --migrate-copy to keep the original untouched."
+                        if migration_hint == "--update"
+                        else "after making a verified backup."
+                    )
                 )
         run_server(listener, port, workspace, background)
 
